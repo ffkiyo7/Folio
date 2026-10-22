@@ -16,6 +16,7 @@ struct ReaderView: View {
             if model.sidebarVisible {
                 SidebarView(model: model)
                     .padding(.top, 46) // below the traffic lights
+                    .overlay(alignment: .top) { WindowDragArea().frame(height: 46) }
                     .frame(width: sidebarWidth)
                     .background { SidebarMaterial().ignoresSafeArea() }
                     .overlay(alignment: .trailing) { SidebarEdge(width: $sidebarWidth) }
@@ -70,7 +71,6 @@ struct ReaderHeader: View {
             Spacer(minLength: 12)
             if model.search.isOpen {
                 DocumentSearchField(search: model.search)
-                    .background(NoWindowDrag())
                     .glassEffect(.regular, in: Capsule())
                 Button { model.search.close() } label: {
                     Image(systemName: "xmark")
@@ -109,7 +109,7 @@ struct ReaderHeader: View {
         .padding(.leading, model.sidebarVisible ? 10 : 78)
         .padding(.trailing, 12)
         .frame(height: 52)
-        .background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
+        .background(WindowDragArea())
         .animation(.easeOut(duration: 0.2), value: model.sidebarVisible)
     }
 }
@@ -156,17 +156,23 @@ struct SidebarMaterial: NSViewRepresentable {
     }
 }
 
-/// Backing for the search field in the title bar's place. SwiftUI-drawn areas report themselves as window
-/// background, so a drag there (selecting text in the field) would move the window instead. Drawn pieces on
-/// top of it must not take hits, or they report as window background again.
-struct NoWindowDrag: NSViewRepresentable {
-    final class Backing: NSView {
-        override var mouseDownCanMoveWindow: Bool { false }
-        override func mouseDown(with event: NSEvent) {} // up the chain it would reach the title bar's drag again
+/// Empty space in the title bar's place. Reader windows don't move by their title bar (see
+/// ReaderWindowController), so dragging these areas is what moves the window, and a double click does
+/// what the title bar's would (System Settings › Desktop & Dock).
+struct WindowDragArea: View {
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(WindowDragGesture())
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                guard let window = NSApp.keyWindow else { return }
+                switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+                case "Minimize": window.performMiniaturize(nil)
+                case "None": break
+                default: window.performZoom(nil)
+                }
+            })
     }
-
-    func makeNSView(context: Context) -> Backing { Backing() }
-    func updateNSView(_ nsView: Backing, context: Context) {}
 }
 
 /// A hairline between sidebar and page that also resizes the sidebar.

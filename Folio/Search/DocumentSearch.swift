@@ -108,7 +108,6 @@ struct DocumentSearchField: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.secondary)
-                .allowsHitTesting(false) // see NoWindowDrag
             TextField("搜索", text: $search.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
@@ -127,12 +126,15 @@ struct DocumentSearchField: View {
                     .foregroundStyle(n > 0 ? AnyShapeStyle(scheme == .dark ? .white : accent.color) : AnyShapeStyle(.secondary))
                     .background(Capsule().fill(n > 0 ? AnyShapeStyle(.tint.opacity(scheme == .dark ? 0.28 : 0.16)) : AnyShapeStyle(.quaternary)))
                     .accessibilityLabel(n > 0 ? "\(n) 个结果" : "无结果")
-                    .allowsHitTesting(false)
             }
         }
         .padding(.leading, 12)
         .padding(.trailing, 8)
         .frame(width: 250, height: 36)
+        // The whole capsule is the field: a press in its padding focuses it instead of falling through
+        // to the header's window drag area.
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
         .onAppear { focused = true }
         .onChange(of: search.focusRequest) { focused = true }
         .onChange(of: focused) { _, now in
