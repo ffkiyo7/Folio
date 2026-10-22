@@ -69,9 +69,16 @@ struct ReaderHeader: View {
         HStack(spacing: 10) {
             TitleButton(model: model)
             Spacer(minLength: 12)
-            if model.search.isOpen {
-                DocumentSearchField(search: model.search)
-                    .glassEffect(.regular, in: Capsule())
+            let searching = model.search.isOpen
+            // Kept in the window while closed so ⌘F focuses it at once: a field that only appears on ⌘F
+            // takes focus a few frames late, and the first keystrokes land in the sidebar filter.
+            DocumentSearchField(search: model.search)
+                .glassEffect(.regular, in: Capsule())
+                .frame(width: searching ? nil : 0)
+                .opacity(searching ? 1 : 0)
+                .disabled(!searching)
+                .accessibilityHidden(!searching)
+            if searching {
                 Button { model.search.close() } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .medium))

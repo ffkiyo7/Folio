@@ -135,8 +135,8 @@ struct DocumentSearchField: View {
         // to the header's window drag area.
         .contentShape(Capsule())
         .onTapGesture { focused = true }
-        .onAppear { focused = true }
         .onChange(of: search.focusRequest) { focused = true }
+        .onChange(of: search.isOpen) { _, open in if !open { focused = false } }
         .onChange(of: focused) { _, now in
             if now && !search.query.isEmpty { search.showResults = true }
         }
