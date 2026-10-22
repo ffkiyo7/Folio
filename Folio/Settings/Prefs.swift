@@ -15,6 +15,8 @@ enum Prefs {
         static let bodyFont = "bodyFont"
         static let fontSize = "fontSize"
         static let lineWidth = "lineWidth"
+        /// Empty: follow the app's accent.
+        static let documentAccent = "documentAccent"
     }
 
     /// Where the reading position goes after the file changes on disk.
@@ -110,6 +112,13 @@ enum Prefs {
     static var windowOpacity: Double {
         defaults.object(forKey: Key.windowOpacity) == nil ? 100 : min(max(defaults.double(forKey: Key.windowOpacity), 40), 100)
     }
+
+    /// Links, search highlights and the selection inside documents; nil follows the app's accent.
+    static var documentAccent: AccentOption? {
+        defaults.string(forKey: Key.documentAccent).flatMap { AccentOption(rawValue: $0) }
+    }
+
+    static var documentAccentHex: String { (documentAccent ?? AccentOption.current).hex }
 
     /// Body text settings for the renderer.
     static var webStyle: [String: Any] {

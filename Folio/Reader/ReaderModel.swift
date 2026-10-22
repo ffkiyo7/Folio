@@ -258,7 +258,7 @@ final class ReaderModel {
         var payload: [String: Any] = [
             "text": lastText,
             "preserve": preserve,
-            "accent": AccentOption.current.hex,
+            "accent": Prefs.documentAccentHex,
             "stale": gone,
             "style": Prefs.webStyle
         ]
@@ -443,8 +443,8 @@ final class ReaderModel {
         currentHeading = id
     }
 
-    func setAccent(_ accent: AccentOption) {
-        web.setAccent(accent.hex)
+    func updateDocumentAccent() {
+        web.setAccent(Prefs.documentAccentHex)
     }
 
     /// Links in the document: local text files open in Folio, folders in the file manager, the rest elsewhere.

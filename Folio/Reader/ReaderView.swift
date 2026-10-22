@@ -5,6 +5,7 @@ import WebKit
 struct ReaderView: View {
     @Bindable var model: ReaderModel
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
+    @AppStorage(Prefs.Key.documentAccent) private var documentAccent = ""
     @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
 
     var body: some View {
@@ -72,7 +73,8 @@ struct ReaderView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
-        .onChange(of: accent) { _, value in model.setAccent(value) }
+        .onChange(of: accent) { model.updateDocumentAccent() }
+        .onChange(of: documentAccent) { model.updateDocumentAccent() }
         .onChange(of: opacity, initial: true) { _, value in model.window?.isOpaque = value >= 100 }
     }
 }

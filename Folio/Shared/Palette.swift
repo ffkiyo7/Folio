@@ -43,6 +43,37 @@ enum AccentOption: String, CaseIterable, Identifiable {
 
     var color: Color { Color(nsColor: nsColor) }
 
+    /// The app's own `AppleAccentColor` default, which AppKit-drawn controls (toolbar tabs, switches,
+    /// menu highlights) follow; nil leaves the system accent.
+    var appleAccentColor: Int? {
+        switch self {
+        case .system: nil
+        case .red: 0
+        case .orange: 1
+        case .green: 3
+        case .blue: 4
+        case .purple: 5
+        case .pink: 6
+        case .graphite: -1
+        }
+    }
+
+    /// Makes the chosen accent the whole app's accent: SwiftUI views tint from the setting directly,
+    /// AppKit controls from this default (read when they draw, so existing windows are asked to redraw).
+    static func applyToAppKit() {
+        let defaults = UserDefaults.standard
+        if let value = current.appleAccentColor {
+            defaults.set(value, forKey: "AppleAccentColor")
+        } else {
+            defaults.removeObject(forKey: "AppleAccentColor")
+        }
+        NotificationCenter.default.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+        for window in NSApp.windows {
+            window.contentView?.needsDisplay = true
+            window.toolbar?.validateVisibleItems()
+        }
+    }
+
     var nsColor: NSColor {
         if self == .system { return .controlAccentColor }
         let v = Int(hex.dropFirst(), radix: 16) ?? 0

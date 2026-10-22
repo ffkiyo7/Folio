@@ -10,15 +10,26 @@ final class AppEndToEndTests: XCTestCase {
 
     private static let prefKeys = [
         Prefs.Key.restoreSession, Prefs.Key.autoReload, Prefs.Key.afterReload, Prefs.Key.reloadNotice,
-        Prefs.Key.linkTarget, Prefs.Key.bodyFont, Prefs.Key.fontSize, Prefs.Key.lineWidth, Prefs.Key.windowOpacity
+        Prefs.Key.linkTarget, Prefs.Key.bodyFont, Prefs.Key.fontSize, Prefs.Key.lineWidth, Prefs.Key.windowOpacity,
+        Prefs.Key.documentAccent, AccentOption.storageKey, "AppleAccentColor"
     ]
+    private var savedPrefs: [String: Any] = [:]
+
+    // The test host shares the app's defaults domain: each test starts from defaults and puts the
+    // user's own settings back afterwards.
+    override func setUp() async throws {
+        savedPrefs = [:]
+        for key in Self.prefKeys {
+            if let value = UserDefaults.standard.object(forKey: key) { savedPrefs[key] = value }
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
 
     override func tearDown() async throws {
         LauncherPanel.shared.cancel()
         closeReaderWindows()
         WelcomeWindowController.close()
-        // The test host shares the app's defaults domain: leave no settings behind.
-        for key in Self.prefKeys { UserDefaults.standard.removeObject(forKey: key) }
+        for key in Self.prefKeys { UserDefaults.standard.set(savedPrefs[key], forKey: key) }
     }
 
     private func set(_ key: String, _ value: Any) { UserDefaults.standard.set(value, forKey: key) }
@@ -158,6 +169,29 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertEqual(ReaderModel.firstChangedLine("a\nb\nc", "a"), 0)
     }
 
+    func testAccentSettings() async {
+        set(AccentOption.storageKey, "orange")
+        let model = openWindow(folder.write("a.md", "[link](https://example.com)"))
+        let accent = "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()"
+        await waitRendered(model, "\(accent) === '#FF9500'")
+
+        // The document accent can differ from the app's; "follow" goes back to the app's.
+        set(Prefs.Key.documentAccent, "purple")
+        model.updateDocumentAccent()
+        await waitRendered(model, "\(accent) === '#AF52DE'")
+        set(Prefs.Key.documentAccent, "")
+        set(AccentOption.storageKey, "blue")
+        model.updateDocumentAccent()
+        await waitRendered(model, "\(accent) === '#007AFF'")
+
+        // AppKit-drawn controls follow the app's accent through its own AppleAccentColor default.
+        AccentOption.applyToAppKit()
+        XCTAssertEqual(UserDefaults.standard.integer(forKey: "AppleAccentColor"), 4)
+        set(AccentOption.storageKey, "system")
+        AccentOption.applyToAppKit()
+        XCTAssertNil(UserDefaults.standard.object(forKey: "AppleAccentColor"))
+    }
+
     // MARK: Session restore
 
     func testSessionRestoresWindowsFilesAndScroll() async {
@@ -254,6 +288,11 @@ final class AppEndToEndTests: XCTestCase {
     }
 
     func testCommandLineToolOpensFolderAndFile() async throws {
+        // `open` hands the paths to a running copy of this app; with a second copy open (the developer's),
+        // they would go there instead of to the test host.
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier!)
+            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+        try XCTSkipIf(!others.isEmpty, "another copy of Folio is running")
         let bin = folder.url.appendingPathComponent("bin", isDirectory: true)
         let link = bin.appendingPathComponent("folio")
         let tool = CommandLineTool()

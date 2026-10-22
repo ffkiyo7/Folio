@@ -18,6 +18,10 @@ struct FolioApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openedAtLaunch = false
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        AccentOption.applyToAppKit()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.applyTheme()
         WebViewPool.shared.prewarm()

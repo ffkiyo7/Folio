@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 /// Settings board: 通用 (default apps, quick open, reading, file updates) and 外观 (theme, accent, body text).
 struct SettingsView: View {
+    @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
+
     var body: some View {
         TabView {
             Tab("通用", systemImage: "gearshape") {
@@ -14,7 +16,8 @@ struct SettingsView: View {
             }
         }
         .frame(width: 560)
-        .tint(AccentOption.current.color)
+        .tint(accent.color)
+        .onChange(of: accent) { AccentOption.applyToAppKit() }
     }
 }
 
@@ -146,6 +149,7 @@ private struct QuickOpenSettings: View {
 private struct AppearanceSettings: View {
     @AppStorage(Prefs.Key.theme) private var theme: Prefs.Theme = .system
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
+    @AppStorage(Prefs.Key.documentAccent) private var documentAccent = ""
     @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
     @AppStorage(Prefs.Key.bodyFont) private var bodyFont: Prefs.BodyFont = .sans
     @AppStorage(Prefs.Key.fontSize) private var fontSize: Double = 15
@@ -158,12 +162,28 @@ private struct AppearanceSettings: View {
                     ForEach(Prefs.Theme.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                LabeledContent("强调色") {
+                LabeledContent {
                     HStack(spacing: 10) {
                         ForEach(AccentOption.allCases) { option in
                             Swatch(option: option, selected: option == accent) { accent = option }
                         }
                     }
+                } label: {
+                    Text("强调色")
+                    Text("按钮、开关、选中项等整个应用的界面")
+                }
+                Picker(selection: $documentAccent) {
+                    Text("跟随强调色").tag("")
+                    Divider()
+                    ForEach(AccentOption.allCases.filter { $0 != .system }) { option in
+                        Label { Text(option.label) } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(option.color)
+                        }
+                        .tag(option.rawValue)
+                    }
+                } label: {
+                    Text("文档强调色")
+                    Text("文档里的链接、搜索高亮和选中文字")
                 }
                 LabeledContent("窗口透明度") {
                     HStack {
