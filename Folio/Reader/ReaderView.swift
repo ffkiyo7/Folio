@@ -7,51 +7,31 @@ struct ReaderView: View {
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
     @AppStorage(Prefs.Key.documentAccent) private var documentAccent = ""
     @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
+    @AppStorage("sidebarWidth") private var sidebarWidth: Double = 244
 
+    /// The sidebar is one flush, full-height glass panel (not the floating inset one NavigationSplitView
+    /// draws), so the window is laid out by hand: sidebar | header over the document.
     var body: some View {
-        NavigationSplitView(columnVisibility: $model.columnVisibility) {
-            SidebarView(model: model)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 244, max: 420)
-        } detail: {
-            ReaderDetail(model: model)
-        }
-        .navigationTitle(model.title)
-        .toolbar(removing: .title)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                TitleButton(model: model)
+        HStack(spacing: 0) {
+            if model.sidebarVisible {
+                SidebarView(model: model)
+                    .padding(.top, 46) // below the traffic lights
+                    .frame(width: sidebarWidth)
+                    .background { SidebarMaterial().ignoresSafeArea() }
+                    .overlay(alignment: .trailing) { SidebarEdge(width: $sidebarWidth) }
+                    .transition(.move(edge: .leading))
             }
-            .sharedBackgroundVisibility(.hidden)
-
-            if model.search.isOpen {
-                ToolbarItem(placement: .primaryAction) {
-                    DocumentSearchField(search: model.search)
-                }
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
-                    Button("关闭搜索", systemImage: "xmark") { model.search.close() }
-                        .help("关闭搜索")
-                }
-                ToolbarSpacer(.fixed, placement: .primaryAction)
+            VStack(spacing: 0) {
+                ReaderHeader(model: model)
+                ReaderDetail(model: model)
             }
-
-            ToolbarItemGroup(placement: .primaryAction) {
-                if !model.search.isOpen {
-                    Button("查找", systemImage: "magnifyingglass") { model.search.open() }
-                        .help("在文档中搜索")
-                        .disabled(model.content != .text)
-                }
-                Button("在编辑器中打开", systemImage: "square.and.pencil") { model.openInEditor() }
-                    .help("在编辑器中打开")
-                    .disabled(model.fileURL == nil)
-                if let url = model.fileURL {
-                    ShareLink(item: url) {
-                        Label("共享", systemImage: "square.and.arrow.up")
-                    }
-                    .help("共享")
-                }
+            .background {
+                // Below 100 % the page lets the desktop show through.
+                Color(nsColor: Palette.documentBackground).opacity(opacity / 100)
+                    .ignoresSafeArea()
             }
         }
+        .ignoresSafeArea(edges: .top)
         .tint(accent.color)
         .onDrop(of: [.fileURL], delegate: WindowDropDelegate(model: model))
         .overlay(alignment: .top) {
@@ -75,22 +55,143 @@ struct ReaderView: View {
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .onChange(of: accent) { model.updateDocumentAccent() }
         .onChange(of: documentAccent) { model.updateDocumentAccent() }
-        .background {
-            if opacity < 100 {
-                ZStack {
-                    BehindWindowBlur()
-                    Color(nsColor: Palette.documentBackground).opacity(max(opacity, 40) / 100)
-                }
-                .ignoresSafeArea()
-            }
-        }
         .onChange(of: opacity, initial: true) { _, value in model.setTranslucent(value < 100) }
+    }
+}
+
+/// Title and path on the left, search and actions on the right, in the title bar's place.
+/// Dragging its empty space moves the window.
+struct ReaderHeader: View {
+    let model: ReaderModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TitleButton(model: model)
+            Spacer(minLength: 12)
+            if model.search.isOpen {
+                DocumentSearchField(search: model.search)
+                    .glassEffect(.regular, in: Capsule())
+                Button { model.search.close() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 36, height: 36)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Circle())
+                .help("关闭搜索")
+                .accessibilityLabel("关闭搜索")
+            }
+            HStack(spacing: 0) {
+                if !model.search.isOpen {
+                    HeaderButton("查找", symbol: "magnifyingglass") { model.search.open() }
+                        .disabled(model.content != .text)
+                }
+                HeaderButton("在编辑器中打开", symbol: "square.and.pencil") { model.openInEditor() }
+                    .disabled(model.fileURL == nil)
+                if let url = model.fileURL {
+                    ShareLink(item: url) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(width: 38, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("共享")
+                    .accessibilityLabel("共享")
+                }
+            }
+            .padding(.horizontal, 4)
+            .glassEffect(.regular, in: Capsule())
+        }
+        // With the sidebar hidden, the traffic lights sit over the header's leading edge.
+        .padding(.leading, model.sidebarVisible ? 10 : 78)
+        .padding(.trailing, 12)
+        .frame(height: 52)
+        .background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
+        .animation(.easeOut(duration: 0.2), value: model.sidebarVisible)
+    }
+}
+
+private struct HeaderButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    init(_ title: String, symbol: String, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 38, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
+/// The sidebar's background: the system sidebar material, blurred desktop behind the window. It stays
+/// the same when the window is inactive instead of turning flat grey.
+struct SidebarMaterial: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .sidebar
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.material = material
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = material
+    }
+}
+
+/// A hairline between sidebar and page that also resizes the sidebar.
+private struct SidebarEdge: View {
+    @Binding var width: Double
+    @State private var start: Double?
+    @State private var hover = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: Palette.separator))
+            .frame(width: 0.5)
+            .ignoresSafeArea()
+            .overlay {
+                Color.clear
+                    .frame(width: 8)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside != hover {
+                            hover = inside
+                            if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                        }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { value in
+                                let from = start ?? width
+                                if start == nil { start = from }
+                                width = min(max(from + value.translation.width, 200), 420)
+                            }
+                            .onEnded { _ in start = nil }
+                    )
+                    .accessibilityLabel("拖动调整边栏宽度")
+            }
     }
 }
 
 struct ReaderDetail: View {
     let model: ReaderModel
-    @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
 
     var body: some View {
         VStack(spacing: 0) {
@@ -115,8 +216,6 @@ struct ReaderDetail: View {
             .animation(.easeOut(duration: 0.12), value: model.search.showResults)
         }
         .animation(.easeOut(duration: 0.2), value: model.gone)
-        // Below 100 % the window-wide translucent background (ReaderView) shows through instead.
-        .background(opacity < 100 ? Color.clear : Color(nsColor: Palette.documentBackground))
     }
 
     @ViewBuilder private var stateView: some View {
@@ -146,19 +245,6 @@ struct ReaderDetail: View {
             EmptyView()
         }
     }
-}
-
-struct BehindWindowBlur: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.blendingMode = .behindWindow
-        view.material = .underWindowBackground
-        // Stays translucent when the window is inactive, instead of turning flat grey.
-        view.state = .active
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
 struct WebReader: NSViewRepresentable {

@@ -42,7 +42,7 @@ final class ReaderModel {
     @ObservationIgnored var restoreAnchor: Anchor?
     var outline: [OutlineItem] = []
     var currentHeading: String?
-    var columnVisibility: NavigationSplitViewVisibility = .all
+    var sidebarVisible = true
     /// Set while a file or folder is dragged over the window.
     var dropTarget: URL?
     var isDropTargeted = false
@@ -83,7 +83,6 @@ final class ReaderModel {
 
     var title: String { fileURL?.lastPathComponent ?? folder?.name ?? "Folio" }
 
-    var sidebarVisible: Bool { columnVisibility != .detailOnly }
 
     var subtitle: String {
         [subtitlePlace, subtitleExtras].compactMap { $0 }.joined(separator: " · ")
@@ -404,7 +403,7 @@ final class ReaderModel {
     }
 
     func toggleSidebar() {
-        withAnimation { columnVisibility = sidebarVisible ? .detailOnly : .all }
+        withAnimation(.easeInOut(duration: 0.22)) { sidebarVisible.toggle() }
     }
 
     // MARK: Finding
@@ -426,7 +425,7 @@ final class ReaderModel {
         }
         guard let folder else { return }
         folderSearch = FolderSearch(folder: folder)
-        if !sidebarVisible { withAnimation { columnVisibility = .all } }
+        if !sidebarVisible { withAnimation(.easeInOut(duration: 0.22)) { sidebarVisible = true } }
     }
 
     func closeFolderSearch() {

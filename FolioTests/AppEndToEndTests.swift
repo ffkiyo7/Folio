@@ -194,6 +194,20 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleAccentColor"])
     }
 
+    func testSidebarIsFlushAndToggles() async {
+        let model = openWindow(folder.write("a.md", "# A\n\n## B\n\ntext"))
+        await waitRendered(model, "document.querySelector('.md') !== null")
+        // No toolbar or split view: the sidebar is a flush, full-height panel and the header is in the title bar.
+        XCTAssertNil(model.window?.toolbar)
+        XCTAssertTrue(model.sidebarVisible)
+        let full = model.web.view.frame.width
+        model.toggleSidebar()
+        XCTAssertFalse(model.sidebarVisible)
+        await waitUntil("page takes the sidebar's width") { model.web.view.frame.width > full + 150 }
+        model.toggleFolderSearch()
+        XCTAssertTrue(model.sidebarVisible, "folder search brings the sidebar back")
+    }
+
     func testWindowOpacity() async {
         let model = openWindow(folder.write("a.md", "text"))
         await waitRendered(model, "document.querySelector('.md') !== null")

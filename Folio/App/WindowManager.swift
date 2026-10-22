@@ -75,11 +75,12 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
     init(model: ReaderModel) {
         self.model = model
         let hosting = NSHostingController(rootView: ReaderView(model: model))
-        hosting.sceneBridgingOptions = [.toolbars, .title]
+        hosting.sceneBridgingOptions = [.title]
         let window = NSWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.titleVisibility = .hidden
-        window.toolbarStyle = .unified
+        // No toolbar: the sidebar runs to the top edge and the header row (ReaderHeader) takes the title bar's place.
+        window.titlebarAppearsTransparent = true
         window.tabbingIdentifier = "FolioReader"
         window.setContentSize(NSSize(width: 1200, height: 780))
         window.minSize = NSSize(width: 520, height: 360)

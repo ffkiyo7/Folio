@@ -10,7 +10,6 @@ struct FolioApp: App {
         }
         .commands {
             FolioCommands(manager: WindowManager.shared)
-            SidebarCommands()
         }
     }
 }
@@ -115,6 +114,10 @@ struct FolioCommands: Commands {
             Divider()
         }
         CommandGroup(before: .sidebar) {
+            Button(model?.sidebarVisible == false ? "显示边栏" : "隐藏边栏") { model?.toggleSidebar() }
+                .keyboardShortcut("s", modifiers: [.control, .command])
+                .disabled(model == nil)
+            Divider()
             Button("重新载入") { model?.reload() }
                 .keyboardShortcut("r")
                 .disabled(model?.fileURL == nil)
