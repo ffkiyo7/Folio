@@ -439,21 +439,29 @@
     }
     return passed || (heads[0] ? heads[0].id : null);
   };
+  // Settle timer while an outline click glides to its heading: the outline keeps the target selected
+  // instead of stepping through every heading passed on the way.
+  let gliding = null;
   const trackHeading = () => {
-    if (!heads.length) return;
+    if (!heads.length || gliding) return;
     const id = currentHeading();
     if (id !== S.lastHeading) { S.lastHeading = id; post({ type: 'heading', id }); }
   };
 
   // `id` is an element id, or ":h<n>" for the n-th heading in the document (from ⌘P).
-  const scrollToHeading = (id) => {
+  const scrollToHeading = (id, smooth) => {
     const nth = /^:h(\d+)$/.exec(id);
     const el = nth
       ? root.querySelectorAll('h1, h2, h3, h4, h5, h6')[Number(nth[1])]
       : document.getElementById(id) || document.getElementsByName(id)[0];
     if (!el) return;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 16, behavior: 'auto' });
+    const top = el.getBoundingClientRect().top + window.scrollY - 16;
+    if (!smooth) { window.scrollTo({ top, behavior: 'auto' }); return; }
+    clearTimeout(gliding);
+    gliding = setTimeout(endGlide, 150); // ends here too when there is nothing to scroll
+    window.scrollTo({ top, behavior: 'smooth' });
   };
+  const endGlide = () => { gliding = null; trackHeading(); };
 
   // The reading position goes back to the app after scrolling settles, for session restore.
   let anchorTimer = null;
@@ -468,6 +476,7 @@
   let ticking = false;
   window.addEventListener('scroll', () => {
     reportAnchor(); // not in the frame callback: frames are throttled while the window is covered
+    if (gliding) { clearTimeout(gliding); gliding = setTimeout(endGlide, 150); }
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {

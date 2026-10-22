@@ -438,8 +438,9 @@ final class ReaderModel {
         open(url, reveal: (hit.line, query))
     }
 
+    /// Outline clicks: the page glides to the heading.
     func scrollTo(heading id: String) {
-        web.scrollToHeading(id)
+        web.scrollToHeading(id, smooth: true)
         currentHeading = id
     }
 

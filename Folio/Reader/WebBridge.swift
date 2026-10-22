@@ -41,7 +41,9 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
     }
 
     func append(_ text: String) { call("Folio.append(p)", ["p": text]) }
-    func scrollToHeading(_ id: String) { call("Folio.scrollToHeading(p)", ["p": id]) }
+    func scrollToHeading(_ id: String, smooth: Bool = false) {
+        call("Folio.scrollToHeading(p.id, p.smooth)", ["p": ["id": id, "smooth": smooth]])
+    }
     func setStale(_ stale: Bool) { call("Folio.setStale(p)", ["p": stale]) }
     func setAccent(_ hex: String) { call("Folio.setAccent(p)", ["p": hex]) }
     func setStyle(_ style: [String: Any]) { call("Folio.setStyle(p)", ["p": style]) }

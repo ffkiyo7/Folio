@@ -80,6 +80,20 @@ final class ReaderEndToEndTests: XCTestCase {
         }
     }
 
+    func testOutlineClickScrollsToHeading() async {
+        let filler = (1...40).map { "Paragraph \($0) " + String(repeating: "text ", count: 30) }.joined(separator: "\n\n")
+        let url = folder.write("doc.md", "# Doc\n\n## One\n\n\(filler)\n\n## Two\n\n\(filler)\n\n## Three\n\n\(filler)")
+        let model = openWindow(url)
+        await waitUntil("outline") { model.outline.count == 3 }
+        let target = model.outline[2].id
+
+        model.scrollTo(heading: target)
+        await waitRendered(model, "Math.abs(document.getElementById('\(target)').getBoundingClientRect().top - 16) < 2")
+        // Once the page settles the outline still marks the heading that was clicked.
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(model.currentHeading, target)
+    }
+
     func testReloadKeepsScrollPositionAndShowsNotice() async {
         let paragraphs = (1...200).map { "Paragraph \($0) " + String(repeating: "text ", count: 30) }
         let url = folder.write("long.md", "# Long\n\n" + paragraphs.joined(separator: "\n\n"))
