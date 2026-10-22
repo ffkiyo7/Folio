@@ -69,6 +69,25 @@ final class WindowManager {
     }
 }
 
+/// The header sits in the title bar's place, and AppKit starts a window drag for any press in the title-bar
+/// band, even on views that say they can't move the window. A press on such a view (the search field) goes
+/// to that view instead, so dragging there selects text.
+final class ReaderWindow: NSWindow {
+    private var redirecting = false
+
+    override func performDrag(with event: NSEvent) {
+        if !redirecting, let content = contentView, let frame = content.superview,
+           let hit = content.hitTest(frame.convert(event.locationInWindow, from: nil)),
+           !hit.mouseDownCanMoveWindow {
+            redirecting = true
+            defer { redirecting = false }
+            hit.mouseDown(with: event)
+            return
+        }
+        super.performDrag(with: event)
+    }
+}
+
 final class ReaderWindowController: NSWindowController, NSWindowDelegate {
     let model: ReaderModel
 
@@ -76,7 +95,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         self.model = model
         let hosting = NSHostingController(rootView: ReaderView(model: model))
         hosting.sceneBridgingOptions = [.title]
-        let window = NSWindow(contentViewController: hosting)
+        let window = ReaderWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.titleVisibility = .hidden
         // No toolbar: the sidebar runs to the top edge and the header row (ReaderHeader) takes the title bar's place.

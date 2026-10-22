@@ -162,6 +162,7 @@ struct SidebarMaterial: NSViewRepresentable {
 struct NoWindowDrag: NSViewRepresentable {
     final class Backing: NSView {
         override var mouseDownCanMoveWindow: Bool { false }
+        override func mouseDown(with event: NSEvent) {} // up the chain it would reach the title bar's drag again
     }
 
     func makeNSView(context: Context) -> Backing { Backing() }
