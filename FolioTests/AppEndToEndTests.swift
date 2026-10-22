@@ -1,4 +1,5 @@
 import Carbon.HIToolbox
+import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 @testable import Folio
@@ -192,6 +193,33 @@ final class AppEndToEndTests: XCTestCase {
         set(AccentOption.storageKey, "purple")
         model.updateDocumentAccent()
         XCTAssertNil(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleAccentColor"])
+    }
+
+    func testDocumentAccentMenuShowsEachColor() throws {
+        // Menu item dots are plain images in their own color, not templates the menu would paint in the app tint.
+        set(AccentOption.storageKey, "purple")
+        for option in [AccentOption.blue, .pink, .green] {
+            let image = option.swatch
+            XCTAssertFalse(image.isTemplate)
+            let bitmap = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init))
+            let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+            let want = try XCTUnwrap(option.nsColor.usingColorSpace(bitmap.colorSpace))
+            XCTAssertEqual(center.redComponent, want.redComponent, accuracy: 0.03, option.rawValue)
+            XCTAssertEqual(center.greenComponent, want.greenComponent, accuracy: 0.03, option.rawValue)
+            XCTAssertEqual(center.blueComponent, want.blueComponent, accuracy: 0.03, option.rawValue)
+        }
+    }
+
+    func testSettingsTabsShareOneSize() {
+        func naturalHeight(_ view: some View) -> CGFloat {
+            let host = NSHostingView(rootView: view.fixedSize(horizontal: false, vertical: true).frame(width: SettingsView.size.width))
+            return host.fittingSize.height
+        }
+        // 外观 fits without scrolling; 通用 is longer and scrolls inside the same size.
+        let appearance = naturalHeight(AppearanceSettings())
+        XCTAssertLessThanOrEqual(appearance, SettingsView.size.height)
+        XCTAssertGreaterThan(appearance, SettingsView.size.height - 40, "the window is not much taller than 外观")
+        XCTAssertGreaterThan(naturalHeight(GeneralSettings()), SettingsView.size.height)
     }
 
     func testSidebarIsFlushAndToggles() async {

@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 
 /// Settings board: 通用 (default apps, quick open, reading, file updates) and 外观 (theme, accent, body text).
 struct SettingsView: View {
+    /// Both tabs share one size: 外观's full height. 通用 is longer and scrolls.
+    static let size = CGSize(width: 560, height: 600)
+
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
 
     var body: some View {
@@ -15,12 +18,12 @@ struct SettingsView: View {
                 AppearanceSettings()
             }
         }
-        .frame(width: 560)
+        .frame(width: Self.size.width, height: Self.size.height)
         .tint(accent.color)
     }
 }
 
-private struct GeneralSettings: View {
+struct GeneralSettings: View {
     private let defaults = DefaultApps.shared
     @AppStorage(Prefs.Key.restoreSession) private var restoreSession = true
     @AppStorage(Prefs.Key.autoReload) private var autoReload = true
@@ -93,7 +96,6 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func chooseEditor(fallback: String) {
@@ -145,7 +147,7 @@ private struct QuickOpenSettings: View {
     }
 }
 
-private struct AppearanceSettings: View {
+struct AppearanceSettings: View {
     @AppStorage(Prefs.Key.theme) private var theme: Prefs.Theme = .system
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
     @AppStorage(Prefs.Key.documentAccent) private var documentAccent = ""
@@ -168,17 +170,16 @@ private struct AppearanceSettings: View {
                         }
                     }
                 } label: {
-                    Text("强调色")
-                    Text("Folio 自己的按钮、选中项和高亮；系统菜单和标签保持系统颜色")
+                    Text("应用强调色")
+                    Text("Folio 的按钮、选中项和高亮")
                 }
                 Picker(selection: $documentAccent) {
-                    Text("跟随强调色").tag("")
+                    Label { Text("跟随应用强调色") } icon: { Image(nsImage: accent.swatch) }
+                        .tag("")
                     Divider()
                     ForEach(AccentOption.allCases.filter { $0 != .system }) { option in
-                        Label { Text(option.label) } icon: {
-                            Image(systemName: "circle.fill").foregroundStyle(option.color)
-                        }
-                        .tag(option.rawValue)
+                        Label { Text(option.label) } icon: { Image(nsImage: option.swatch) }
+                            .tag(option.rawValue)
                     }
                 } label: {
                     Text("文档强调色")
@@ -223,7 +224,6 @@ private struct AppearanceSettings: View {
             }
         }
         .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
         .onChange(of: theme) { Prefs.applyTheme() }
     }
 }

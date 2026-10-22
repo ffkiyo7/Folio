@@ -43,6 +43,19 @@ enum AccentOption: String, CaseIterable, Identifiable {
 
     var color: Color { Color(nsColor: nsColor) }
 
+    /// A dot in this color for menu items. Menus draw symbol images as templates in the app's tint, so a
+    /// colored SF Symbol would come out in the app accent; this is a plain image.
+    var swatch: NSImage {
+        let color = nsColor
+        let image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
     /// An earlier build wrote the accent into the app's `AppleAccentColor` default, which also recolored
     /// system UI such as folders in open panels. The accent is Folio's own UI only; drop that default.
     static func removeSystemOverride() {
