@@ -16,6 +16,9 @@ enum FileFamily: String, CaseIterable, Identifiable {
         }
     }
 
+    /// For the welcome window's caption.
+    static let summary = "Markdown、纯文本与日志、代码与配置文件（.md .txt .log .json .yaml .swift 等）"
+
     var extensionsLabel: String {
         switch self {
         case .markdown: ".md  .markdown"
@@ -81,15 +84,36 @@ final class DefaultApps {
         if found != defaults { defaults = found }
     }
 
+    /// Sets Folio as the handler for every type of the families in one go.
+    ///
+    /// `NSWorkspace.setDefaultApplication(at:toOpen:)` asks the user to confirm each content type, which is
+    /// dozens of alerts for the code family. Launch Services' `LSSetDefaultRoleHandlerForContentType` sets the
+    /// same handler without asking (it is what `duti` uses); it is looked up at run time because it is
+    /// deprecated, and the NSWorkspace call is the fallback if it is ever gone.
     func makeDefault(_ families: [FileFamily]) {
+        let types = families.flatMap(\.types)
+        if let set = Self.setHandler, let id = Bundle.main.bundleIdentifier {
+            for type in types {
+                _ = set(type.identifier as CFString, Self.allRoles, id as CFString)
+            }
+            refresh()
+            return
+        }
         let app = Bundle.main.bundleURL
         Task {
-            for family in families {
-                for type in family.types {
-                    try? await NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type)
-                }
+            for type in types {
+                try? await NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type)
             }
             refresh()
         }
     }
+
+    private typealias SetHandler = @convention(c) (CFString, UInt32, CFString) -> OSStatus
+    private static let allRoles: UInt32 = 0xFFFF_FFFF // kLSRolesAll
+
+    static let setHandler: (@convention(c) (CFString, UInt32, CFString) -> OSStatus)? = {
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let symbol = dlsym(defaultHandle, "LSSetDefaultRoleHandlerForContentType") else { return nil }
+        return unsafeBitCast(symbol, to: SetHandler.self)
+    }()
 }

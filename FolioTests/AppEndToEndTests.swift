@@ -76,6 +76,8 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertTrue(FileFamily.code.types.contains(.json))
         XCTAssertTrue(FileFamily.code.types.contains(UTType(filenameExtension: "swift")!))
         XCTAssertFalse(FileFamily.code.types.contains { $0.isDynamic })
+        // Setting defaults goes through the Launch Services call that does not ask once per type.
+        XCTAssertNotNil(DefaultApps.setHandler)
     }
 
     // MARK: Settings

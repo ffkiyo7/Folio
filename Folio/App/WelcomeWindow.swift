@@ -97,7 +97,11 @@ struct WelcomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(WelcomeButtonStyle(prominent: true))
-                    .help("用 Folio 打开 Markdown、纯文本与日志、代码与配置文件")
+                    Text("双击这些文件时用 Folio 打开：" + FileFamily.summary + "。可在设置里分别更改。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
                 }
             }
             .frame(width: 248)
