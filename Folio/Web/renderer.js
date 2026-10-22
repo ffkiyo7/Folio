@@ -334,6 +334,7 @@
     S.lastHeading = null;
     heads = [];
     if (p.accent) setAccent(p.accent);
+    if (p.style) setStyle(p.style);
     setBase(p.base);
     document.body.classList.toggle('stale', !!p.stale);
 
@@ -357,12 +358,16 @@
       post({ type: 'outline', items: [] });
     }
 
+    // After a change on disk, Settings can move the reader to the change or to the end instead.
+    const jump = p.jump !== undefined && p.jump !== null ? { line: p.jump, delta: window.innerHeight * 0.3 } : null;
     if (p.kind === 'log') {
-      if (!p.preserve || S.following) { setFollowing(true); scrollToBottom(); }
-      else { setFollowing(false); restoreAnchor(anchor); }
+      if (!p.preserve || S.following || p.toEnd) { setFollowing(true); scrollToBottom(); }
+      else { setFollowing(false); restoreAnchor(jump || anchor); }
     } else {
       setFollowing(false);
-      if (anchor) restoreAnchor(anchor);
+      if (p.toEnd) scrollToBottom();
+      else if (jump) restoreAnchor(jump);
+      else if (anchor) restoreAnchor(anchor);
       else if (p.fragment) scrollToHeading(p.fragment);
       else window.scrollTo(0, 0);
     }
@@ -409,6 +414,17 @@
     S.accent = hex;
   };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.accent) setAccent(S.accent); });
+
+  // Body text and window settings: font family, size, column width, page opacity.
+  const SERIF = 'ui-serif, "New York", "Songti SC", Georgia, serif';
+  const setStyle = (st) => {
+    const s = document.documentElement.style;
+    s.setProperty('--body-font', st.font === 'serif' ? SERIF : 'var(--sans)');
+    if (st.size) s.setProperty('--body-size', st.size + 'px');
+    if (st.width) s.setProperty('--measure', st.width + 'px');
+    s.setProperty('--page-alpha', String(st.opacity === undefined ? 1 : st.opacity));
+    if (S.view && S.view.virtual) S.view.draw();
+  };
 
   // ---------- Outline tracking ----------
 
@@ -782,6 +798,7 @@
     clearSearch: () => { matches = []; clearFlash(); },
     scrollToHeading,
     setAccent,
+    setStyle,
     setStale: (on) => document.body.classList.toggle('stale', !!on),
     selectionMarkdown,
     documentHTML: () => root.innerHTML,

@@ -23,6 +23,11 @@
   --info: #5D6C79;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --body-font: var(--sans);
+  --body-size: 15px;
+  --measure: 720px;
+  --page-alpha: 1;
+  --page: color-mix(in srgb, var(--bg) calc(var(--page-alpha) * 100%), transparent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -48,12 +53,12 @@
   }
 }
 
-html { background: var(--bg); }
+html { background: var(--page); }
 body {
   margin: 0;
   color: var(--text);
   font-family: var(--sans);
-  font-size: 15px;
+  font-size: var(--body-size);
   line-height: 1.85;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
@@ -65,7 +70,8 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 
 /* Markdown */
 .md {
-  max-width: 720px;
+  max-width: var(--measure);
+  font-family: var(--body-font);
   margin: 0 auto;
   padding: 20px 48px 120px;
   overflow-wrap: break-word;
@@ -89,7 +95,7 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 .md img { max-width: 100%; border-radius: 8px; }
 .md code {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 0.87em;
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--code-bg);
@@ -198,7 +204,7 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 .ln .g {
   position: sticky; left: 0; flex-shrink: 0;
   box-sizing: border-box; padding-right: 12px; text-align: right;
-  color: var(--gutter); background: var(--bg);
+  color: var(--gutter); background: var(--page);
   -webkit-user-select: none; user-select: none;
 }
 .ln .c { padding-right: 24px; }
@@ -215,7 +221,8 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 
 /* Plain text: body font, soft-wrapped. */
 .plain {
-  max-width: 720px;
+  max-width: var(--measure);
+  font-family: var(--body-font);
   margin: 0 auto;
   padding: 20px 48px 120px;
   white-space: pre-wrap;

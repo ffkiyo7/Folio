@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openedAtLaunch = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Prefs.applyTheme()
         WebViewPool.shared.prewarm()
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         // Files from Finder arrive just after launch; with nothing to open, the welcome window shows.
@@ -102,6 +103,9 @@ struct FolioCommands: Commands {
             Divider()
         }
         CommandGroup(before: .sidebar) {
+            Button("重新载入") { model?.reload() }
+                .keyboardShortcut("r")
+                .disabled(model?.fileURL == nil)
             Button(model?.showSource == true ? "显示渲染结果" : "显示源码") { model?.toggleSource() }
                 .keyboardShortcut("u")
                 .disabled(model?.kind.isMarkdown != true)

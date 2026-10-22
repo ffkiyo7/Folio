@@ -78,6 +78,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.title = model.title
         window.representedURL = model.fileURL
+        // Clear so a window opacity below 100 % can show the desktop; the content paints its own background.
+        window.backgroundColor = .clear
         super.init(window: window)
         window.delegate = self
         model.window = window

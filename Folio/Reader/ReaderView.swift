@@ -5,6 +5,7 @@ import WebKit
 struct ReaderView: View {
     @Bindable var model: ReaderModel
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
+    @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
 
     var body: some View {
         NavigationSplitView(columnVisibility: $model.columnVisibility) {
@@ -72,11 +73,13 @@ struct ReaderView: View {
         }
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .onChange(of: accent) { _, value in model.setAccent(value) }
+        .onChange(of: opacity, initial: true) { _, value in model.window?.isOpaque = value >= 100 }
     }
 }
 
 struct ReaderDetail: View {
     let model: ReaderModel
+    @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
 
     var body: some View {
         VStack(spacing: 0) {
@@ -101,7 +104,17 @@ struct ReaderDetail: View {
             .animation(.easeOut(duration: 0.12), value: model.search.showResults)
         }
         .animation(.easeOut(duration: 0.2), value: model.gone)
-        .background(Color(nsColor: Palette.documentBackground))
+        .background {
+            // Below 100 % the desktop shows through the reading area, blurred.
+            if opacity < 100 {
+                ZStack {
+                    BehindWindowBlur()
+                    Color(nsColor: Palette.documentBackground).opacity(max(opacity, 40) / 100)
+                }
+            } else {
+                Color(nsColor: Palette.documentBackground)
+            }
+        }
     }
 
     @ViewBuilder private var stateView: some View {
@@ -131,6 +144,18 @@ struct ReaderDetail: View {
             EmptyView()
         }
     }
+}
+
+struct BehindWindowBlur: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.material = .underWindowBackground
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
 struct WebReader: NSViewRepresentable {

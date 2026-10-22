@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The user-selectable accent colors (README "Design tokens"); green is the default.
+/// The user-selectable accent colors (README "Design tokens", Settings board); green is the default.
 enum AccentOption: String, CaseIterable, Identifiable {
-    case blue, purple, orange, green
+    case system, blue, purple, pink, red, orange, green, graphite
 
     static let storageKey = "accent"
 
@@ -15,25 +15,36 @@ enum AccentOption: String, CaseIterable, Identifiable {
 
     var hex: String {
         switch self {
-        case .blue: "#007AFF"
-        case .purple: "#AF52DE"
-        case .orange: "#FF9500"
-        case .green: "#34C759"
+        case .system:
+            let c = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .systemBlue
+            return String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+        case .blue: return "#007AFF"
+        case .purple: return "#AF52DE"
+        case .pink: return "#FF2D55"
+        case .red: return "#FF3B30"
+        case .orange: return "#FF9500"
+        case .green: return "#34C759"
+        case .graphite: return "#8E8E93"
         }
     }
 
     var label: String {
         switch self {
+        case .system: "跟随系统"
         case .blue: "蓝色"
         case .purple: "紫色"
+        case .pink: "粉色"
+        case .red: "红色"
         case .orange: "橙色"
         case .green: "绿色"
+        case .graphite: "石墨色"
         }
     }
 
     var color: Color { Color(nsColor: nsColor) }
 
     var nsColor: NSColor {
+        if self == .system { return .controlAccentColor }
         let v = Int(hex.dropFirst(), radix: 16) ?? 0
         return NSColor(
             srgbRed: CGFloat((v >> 16) & 0xFF) / 255,

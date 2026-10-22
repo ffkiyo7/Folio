@@ -52,10 +52,15 @@ final class ReaderModel {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var pendingFragment: String?
     @ObservationIgnored private var pendingReveal: (line: Int, query: String)?
+    @ObservationIgnored private var styleObserver: NSObjectProtocol?
+    @ObservationIgnored private var lastStyle = NSDictionary(dictionary: Prefs.webStyle)
 
     init(url: URL) {
         web.model = self
         search.bridge = web
+        styleObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.styleChanged() }
+        }
         if url.isDirectory {
             openFolder(url)
         } else {
@@ -168,6 +173,8 @@ final class ReaderModel {
     }
 
     private func scheduleReload() {
+        // With automatic refresh off, the change waits for ⌘R.
+        guard Prefs.autoReload else { return }
         reloadWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.load(external: true) }
@@ -209,13 +216,14 @@ final class ReaderModel {
                 web.append(delta)
                 search.refresh()
             } else {
+                let old = lastText
                 lastText = loaded.text
-                render(preserve: content == .text)
+                render(preserve: content == .text, previous: external && content == .text ? old : nil)
             }
             lastText = loaded.text
             lastData = loaded.data
             content = .text
-            if external { showNotice(.updated, for: 3.5) }
+            if external && Prefs.reloadNotice { showNotice(.updated, for: 3.5) }
         case .empty:
             lastData = Data()
             lastText = ""
@@ -233,13 +241,22 @@ final class ReaderModel {
         }
     }
 
-    private func render(preserve: Bool) {
+    /// `previous` is the text before a change on disk, for the "after reload" setting.
+    private func render(preserve: Bool, previous: String? = nil) {
         var payload: [String: Any] = [
             "text": lastText,
             "preserve": preserve,
             "accent": AccentOption.current.hex,
-            "stale": gone
+            "stale": gone,
+            "style": Prefs.webStyle
         ]
+        if let previous {
+            switch Prefs.afterReload {
+            case .keep: break
+            case .jump: if let line = Self.firstChangedLine(previous, lastText) { payload["jump"] = line }
+            case .end: payload["toEnd"] = true
+            }
+        }
         if let base = fileURL?.deletingLastPathComponent() { payload["base"] = base.absoluteString }
         if let pendingFragment { payload["fragment"] = pendingFragment }
         pendingFragment = nil
@@ -261,6 +278,29 @@ final class ReaderModel {
         }
         web.render(payload)
         search.refresh()
+    }
+
+    /// The first source line that differs between two versions of the file.
+    nonisolated static func firstChangedLine(_ old: String, _ new: String) -> Int? {
+        let a = old.split(separator: "\n", omittingEmptySubsequences: false)
+        let b = new.split(separator: "\n", omittingEmptySubsequences: false)
+        for i in 0..<min(a.count, b.count) where a[i] != b[i] { return i }
+        if a.count == b.count { return nil }
+        // Lines only added (or removed) at the end: the first new line, or the new last line.
+        return b.count > a.count ? a.count : max(0, b.count - 1)
+    }
+
+    /// ⌘R, and the only way to see a change while automatic refresh is off.
+    func reload() {
+        guard fileURL != nil else { return }
+        load(external: true)
+    }
+
+    private func styleChanged() {
+        let style = NSDictionary(dictionary: Prefs.webStyle)
+        guard style != lastStyle else { return }
+        lastStyle = style
+        web.setStyle(Prefs.webStyle)
     }
 
     /// After the web content process restarts.
@@ -405,7 +445,7 @@ final class ReaderModel {
             FileManagerApp.current.open(folder: target)
         } else if !FileKind.isOpenable(target) {
             NSWorkspace.shared.open(target)
-        } else if newWindow {
+        } else if newWindow || Prefs.linkTarget == .newWindow {
             WindowManager.shared.openInNewWindow(target)
         } else {
             open(target, fragment: fragment)

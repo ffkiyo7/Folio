@@ -17,18 +17,29 @@ enum Pasteboard {
     }
 }
 
-/// QSpace Pro when it is installed, otherwise Finder.
-struct FileManagerApp {
+/// QSpace Pro when it is installed, otherwise Finder; Settings can pick Finder explicitly.
+struct FileManagerApp: Identifiable, Equatable {
+    let id: String
     let name: String
     let appURL: URL?
 
     private static let qspaceID = "com.jinghaoshe.qspace.pro"
+    static let finder = FileManagerApp(id: "finder", name: "访达", appURL: nil)
+
+    /// The choices Settings offers: the installed ones.
+    static var available: [FileManagerApp] {
+        var list: [FileManagerApp] = []
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: qspaceID) {
+            list.append(FileManagerApp(id: qspaceID, name: "QSpace Pro", appURL: url))
+        }
+        list.append(finder)
+        return list
+    }
 
     static var current: FileManagerApp {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: qspaceID) {
-            return FileManagerApp(name: "QSpace Pro", appURL: url)
-        }
-        return FileManagerApp(name: "访达", appURL: nil)
+        let chosen = UserDefaults.standard.string(forKey: Prefs.Key.fileManager)
+        let list = available
+        return list.first { $0.id == chosen } ?? list[0]
     }
 
     var revealTitle: String { "在 \(name) 中显示" }
@@ -73,6 +84,33 @@ enum ExternalEditor {
         "com.macromates.TextMate",
         "com.apple.TextEdit"
     ]
+
+    struct Choice: Identifiable, Hashable {
+        let id: String
+        let name: String
+        let icon: NSImage
+    }
+
+    /// Installed editors from the list, plus the chosen one if it is not on it.
+    static var choices: [Choice] {
+        let ws = NSWorkspace.shared
+        var ids = candidates
+        if let chosen = UserDefaults.standard.string(forKey: storageKey), !chosen.isEmpty, !ids.contains(chosen) {
+            ids.insert(chosen, at: 0)
+        }
+        return ids.compactMap { id in
+            guard let url = ws.urlForApplication(withBundleIdentifier: id) else { return nil }
+            let icon = ws.icon(forFile: url.path)
+            icon.size = NSSize(width: 16, height: 16)
+            return Choice(id: id, name: FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""), icon: icon)
+        }
+    }
+
+    /// The bundle id in use: the chosen one, else the first installed candidate.
+    static var currentID: String? {
+        guard let url = appURL else { return nil }
+        return Bundle(url: url)?.bundleIdentifier
+    }
 
     static var appURL: URL? {
         let ws = NSWorkspace.shared

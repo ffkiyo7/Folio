@@ -7,9 +7,36 @@ import XCTest
 final class AppEndToEndTests: XCTestCase {
     let folder = TempFolder()
 
+    private static let prefKeys = [
+        Prefs.Key.restoreSession, Prefs.Key.autoReload, Prefs.Key.afterReload, Prefs.Key.reloadNotice,
+        Prefs.Key.linkTarget, Prefs.Key.bodyFont, Prefs.Key.fontSize, Prefs.Key.lineWidth, Prefs.Key.windowOpacity
+    ]
+
     override func tearDown() async throws {
         closeReaderWindows()
         WelcomeWindowController.close()
+        // The test host shares the app's defaults domain: leave no settings behind.
+        for key in Self.prefKeys { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
+    private func set(_ key: String, _ value: Any) { UserDefaults.standard.set(value, forKey: key) }
+
+    private func openWindow(_ url: URL) -> ReaderModel {
+        WindowManager.shared.openInNewWindow(url)
+        return readerModels.first { $0.fileURL == url || $0.folder?.url == url }!
+    }
+
+    private func js(_ model: ReaderModel, _ expr: String) async -> Any? { await model.web.evaluate(expr) }
+
+    private func waitRendered(_ model: ReaderModel, _ check: String, timeout: TimeInterval = 8,
+                              file: StaticString = #filePath, line: UInt = #line) async {
+        await waitUntil(check, timeout: timeout, {
+            model.content == .text ? (await self.js(model, check) as? Bool) == true : false
+        }, file: file, line: line)
+    }
+
+    private func longMarkdown(_ count: Int = 200) -> [String] {
+        (1...count).map { "Paragraph \($0) " + String(repeating: "text ", count: 30) }
     }
 
     private func closeReaderWindows() {
@@ -47,5 +74,83 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertTrue(FileFamily.code.types.contains(.json))
         XCTAssertTrue(FileFamily.code.types.contains(UTType(filenameExtension: "swift")!))
         XCTAssertFalse(FileFamily.code.types.contains { $0.isDynamic })
+    }
+
+    // MARK: Settings
+
+    func testBodyTextSettings() async {
+        set(Prefs.Key.fontSize, 18)
+        set(Prefs.Key.bodyFont, "serif")
+        set(Prefs.Key.lineWidth, "wide")
+        let model = openWindow(folder.write("a.md", "# A\n\ntext"))
+        await waitRendered(model, "getComputedStyle(document.body).fontSize === '18px'")
+        let width = await js(model, "getComputedStyle(document.querySelector('.md')).maxWidth") as? String
+        XCTAssertEqual(width, "900px")
+        let family = await js(model, "getComputedStyle(document.querySelector('.md')).fontFamily") as? String
+        XCTAssertTrue(family?.contains("serif") == true)
+
+        // Changing a setting restyles open windows without a reload.
+        set(Prefs.Key.fontSize, 14)
+        set(Prefs.Key.lineWidth, "narrow")
+        await waitRendered(model, "getComputedStyle(document.body).fontSize === '14px'")
+        await waitRendered(model, "getComputedStyle(document.querySelector('.md')).maxWidth === '620px'")
+    }
+
+    func testAfterReloadFollowsToEnd() async {
+        set(Prefs.Key.afterReload, "end")
+        let paragraphs = longMarkdown()
+        let model = openWindow(folder.write("long.md", paragraphs.joined(separator: "\n\n")))
+        await waitRendered(model, "document.querySelectorAll('.md p').length === 200")
+        folder.replaceAtomically("long.md", (paragraphs + ["The end"]).joined(separator: "\n\n"))
+        await waitRendered(model, "document.querySelectorAll('.md p').length === 201")
+        await waitRendered(model, "window.scrollY + innerHeight >= document.documentElement.scrollHeight - 8")
+    }
+
+    func testAfterReloadJumpsToChange() async {
+        set(Prefs.Key.afterReload, "jump")
+        var paragraphs = longMarkdown()
+        let model = openWindow(folder.write("long.md", paragraphs.joined(separator: "\n\n")))
+        await waitRendered(model, "document.querySelectorAll('.md p').length === 200")
+        paragraphs[149] = "Changed paragraph"
+        folder.replaceAtomically("long.md", paragraphs.joined(separator: "\n\n"))
+        await waitRendered(model, "document.body.innerText.includes('Changed paragraph')")
+        let top = await js(model, """
+        (() => { const p = [...document.querySelectorAll('.md p')].find(e => e.textContent === 'Changed paragraph');
+          const r = p.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })()
+        """) as? Bool
+        XCTAssertEqual(top, true, "the changed paragraph is in view")
+    }
+
+    func testAutoReloadOffWaitsForReload() async {
+        set(Prefs.Key.autoReload, false)
+        set(Prefs.Key.reloadNotice, false)
+        let model = openWindow(folder.write("n.md", "before"))
+        await waitRendered(model, "document.body.innerText.includes('before')")
+        folder.replaceAtomically("n.md", "after")
+        try? await Task.sleep(for: .seconds(1))
+        let stale = await js(model, "document.body.innerText.includes('before')") as? Bool
+        XCTAssertEqual(stale, true, "no automatic refresh")
+
+        model.reload()
+        await waitRendered(model, "document.body.innerText.includes('after')")
+        XCTAssertEqual(model.notice, .path, "no notice when it is turned off")
+    }
+
+    func testLinksOpenInNewWindowSetting() async {
+        set(Prefs.Key.linkTarget, "newWindow")
+        folder.write("other.md", "# Other")
+        let model = openWindow(folder.write("index.md", "[go](other.md)"))
+        await waitRendered(model, "document.querySelector('.md a') !== null")
+        _ = await js(model, "(document.querySelector('.md a').click(), true)")
+        await waitUntil("second window") { self.readerModels.count == 2 }
+        XCTAssertEqual(model.fileURL?.lastPathComponent, "index.md")
+        XCTAssertTrue(readerModels.contains { $0.fileURL?.lastPathComponent == "other.md" })
+    }
+
+    func testFirstChangedLine() {
+        XCTAssertNil(ReaderModel.firstChangedLine("a\nb", "a\nb"))
+        XCTAssertEqual(ReaderModel.firstChangedLine("a\nb\nc", "a\nB\nc"), 1)
+        XCTAssertEqual(ReaderModel.firstChangedLine("a\nb", "a\nb\nc"), 2)
+        XCTAssertEqual(ReaderModel.firstChangedLine("a\nb\nc", "a"), 0)
     }
 }
