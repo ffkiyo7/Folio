@@ -152,6 +152,17 @@ final class SearchEndToEndTests: XCTestCase {
         await waitJS(model, "document.getElementById('flash') !== null")
     }
 
+    func testSearchPhraseWithInlineCode() async {
+        let url = folder.write("readme.md", "- CLI: a `folio` shell script inside the app bundle\n")
+        let model = openWindow(url)
+        await waitJS(model, "document.querySelector('.md code') !== null")
+        model.search.open()
+        model.search.query = "CLI: a folio shell script"
+        await waitUntil("phrase across inline code") { model.search.count == 1 }
+        model.search.pick(0)
+        await waitJS(model, "document.getElementById('flash') !== null")
+    }
+
     func testFolderSearchOpensAndMarksHit() async {
         let old = Date().addingTimeInterval(-600)
         folder.write("a.md", "# A\n\nnothing")

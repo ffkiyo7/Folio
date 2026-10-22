@@ -576,7 +576,8 @@
   const FLASH = { wait: 340, band: 320, line: 380, hold: 1000, fade: 450 };
   const MAX_ITEMS = 300;
   const MAX_COUNT = 1000;
-  let matches = []; // {node, offset} in rendered text, or {line, offset} in a line view
+  let matches = []; // {start, end} as {node, offset} in rendered text, or {line, offset} in a line view
+  const BLOCKS = 'p, li, pre, tr, blockquote, h1, h2, h3, h4, h5, h6, .ln, .pl, dd, dt, td, th';
   let matchLen = 0;
 
   const skipText = (node) => {
@@ -621,18 +622,37 @@
       }
       return { count: matches.length, items };
     }
+    // Matched per block across inline elements, so "a `folio` script" is one run of text. Line breaks
+    // inside a paragraph match a space.
+    const scan = (run) => {
+      const low = run.text.toLowerCase().replace(/\n/g, ' ');
+      for (let i = low.indexOf(needle); i !== -1 && matches.length < MAX_COUNT; i = low.indexOf(needle, i + needle.length)) {
+        matches.push({ start: positionIn(run, i), end: positionIn(run, i + needle.length) });
+        if (items.length < MAX_ITEMS) items.push({ section: sectionOf(run.parts[0].node), ...snippet(run.text, i, needle.length) });
+      }
+    };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let run = null;
     let node;
     while ((node = walker.nextNode()) && matches.length < MAX_COUNT) {
       if (skipText(node)) continue;
-      const text = node.nodeValue;
-      const low = text.toLowerCase();
-      for (let i = low.indexOf(needle); i !== -1 && matches.length < MAX_COUNT; i = low.indexOf(needle, i + needle.length)) {
-        matches.push({ node, offset: i });
-        if (items.length < MAX_ITEMS) items.push({ section: sectionOf(node), ...snippet(text, i, needle.length) });
+      const block = node.parentElement.closest(BLOCKS) || root;
+      if (!run || run.block !== block) {
+        if (run) scan(run);
+        run = { block, parts: [], text: '' };
       }
+      run.parts.push({ node, start: run.text.length });
+      run.text += node.nodeValue;
     }
+    if (run && matches.length < MAX_COUNT) scan(run);
     return { count: matches.length, items };
+  };
+
+  // The text node and offset at character `i` of a run.
+  const positionIn = (run, i) => {
+    let k = run.parts.length - 1;
+    while (k > 0 && run.parts[k].start > i) k--;
+    return { node: run.parts[k].node, offset: i - run.parts[k].start };
   };
 
   // A Range over `len` characters starting at `offset` within el's text, crossing span boundaries.
@@ -667,11 +687,11 @@
   };
 
   const rangeForMatch = (m) => {
-    if (m.node) {
-      if (!m.node.isConnected) return null;
+    if (m.start) {
+      if (!m.start.node.isConnected || !m.end.node.isConnected) return null;
       const r = document.createRange();
-      r.setStart(m.node, m.offset);
-      r.setEnd(m.node, m.offset + matchLen);
+      r.setStart(m.start.node, m.start.offset);
+      r.setEnd(m.end.node, m.end.offset);
       return r;
     }
     const row = rowElement(m.line);
@@ -697,7 +717,7 @@
     clearFlash();
     const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
     if (!rects.length) return;
-    const block = (range.startContainer.parentElement || root).closest('p, li, pre, tr, blockquote, h1, h2, h3, h4, h5, h6, .ln, .pl, dd, dt, td, th') || range.startContainer.parentElement;
+    const block = (range.startContainer.parentElement || root).closest(BLOCKS) || range.startContainer.parentElement;
     const blockRange = document.createRange();
     blockRange.selectNodeContents(block);
     const lineRects = Array.from(blockRange.getClientRects()).filter((r) => r.width > 0);
