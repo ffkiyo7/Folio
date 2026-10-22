@@ -36,6 +36,7 @@ final class WindowManager {
         }
         controllers.append(controller)
         controller.showWindow(nil)
+        WelcomeWindowController.close()
     }
 
     func showOpenPanel() {

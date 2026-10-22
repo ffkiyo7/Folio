@@ -21,10 +21,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         WebViewPool.shared.prewarm()
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
-        // Until the welcome window exists (milestone 4), launching with nothing to open asks for a file.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        // Files from Finder arrive just after launch; with nothing to open, the welcome window shows.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             if !self.openedAtLaunch && !WindowManager.shared.hasWindows {
-                WindowManager.shared.showOpenPanel()
+                WelcomeWindowController.show()
             }
         }
     }
@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { WindowManager.shared.showOpenPanel() }
+        if !flag { WelcomeWindowController.show() }
         return true
     }
 
@@ -95,6 +95,11 @@ struct FolioCommands: Commands {
             Button("在文件夹中搜索…") { model?.toggleFolderSearch() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.folder == nil)
+        }
+        CommandGroup(before: .windowList) {
+            Button("欢迎使用 Folio") { WelcomeWindowController.show() }
+                .keyboardShortcut("1", modifiers: [.command, .shift])
+            Divider()
         }
         CommandGroup(before: .sidebar) {
             Button(model?.showSource == true ? "显示渲染结果" : "显示源码") { model?.toggleSource() }

@@ -38,6 +38,11 @@ nonisolated enum FileKind: Equatable, Sendable {
         return type.conforms(to: .text)
     }
 
+    /// Extensions per family, for the default-app setup.
+    static var markdownFileExtensions: Set<String> { markdownExtensions }
+    static var plainFileExtensions: Set<String> { plain.union(["log"]) }
+    static var codeFileExtensions: Set<String> { Set(code.keys) }
+
     private static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx"]
     private static let plain: Set<String> = ["txt", "text", "nfo", "asc", "srt", "vtt"]
 
