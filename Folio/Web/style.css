@@ -66,6 +66,12 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 ::selection { background: var(--accent-select); }
+/* WebKit fills the blank space beside selected lines; the selection is painted as a highlight instead,
+   which covers only the text (renderer.js, "Selection"). */
+@supports selector(::highlight(a)) {
+  ::selection { background: transparent; }
+  ::highlight(folio-selection) { background-color: var(--accent-select); }
+}
 body.stale #root { color: var(--stale); }
 body.stale .hljs-keyword, body.stale .hljs-string, body.stale .hljs-number,
 body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: inherit; }

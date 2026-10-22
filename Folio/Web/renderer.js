@@ -570,6 +570,22 @@
     return splitLines(S.text).slice(from, to).join('\n').replace(/\n+$/, '');
   };
 
+  // ---------- Selection ----------
+
+  // The native selection is transparent (style.css); this highlight paints the same range on the text only.
+  if (window.CSS && CSS.highlights && window.Highlight) {
+    const painted = new Highlight();
+    CSS.highlights.set('folio-selection', painted);
+    document.addEventListener('selectionchange', () => {
+      painted.clear();
+      const sel = window.getSelection();
+      for (let i = 0; i < sel.rangeCount; i++) {
+        const r = sel.getRangeAt(i);
+        if (!r.collapsed) painted.add(r.cloneRange());
+      }
+    });
+  }
+
   // ---------- Search and the hit highlight ----------
 
   // Main board timing in ms: wait for the scroll, band sweep, underline draw (after the band), hold, fade.
