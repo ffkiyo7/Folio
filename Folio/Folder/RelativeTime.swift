@@ -15,7 +15,9 @@ enum RelativeTime {
         if cal.isDate(date, inSameDayAs: now) {
             return String(format: "%d:%02d", c.hour ?? 0, c.minute ?? 0)
         }
-        if cal.isDateInYesterday(date) { return "昨天" }
+        if let yesterday = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: yesterday) {
+            return "昨天"
+        }
         let startOfToday = cal.startOfDay(for: now)
         if let weekAgo = cal.date(byAdding: .day, value: -6, to: startOfToday), date >= weekAgo {
             return weekdays[(c.weekday ?? 1) - 1]
