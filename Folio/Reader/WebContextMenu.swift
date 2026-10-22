@@ -1,0 +1,119 @@
+import AppKit
+
+/// Replaces WebKit's context menu with Folio's three menus (Menus board): selected text, a link, blank area.
+/// System items that already do the right thing (Copy, Look Up, Translate, Share) are reused.
+enum WebContextMenu {
+    private enum ID {
+        static let copy = "WKMenuItemIdentifierCopy"
+        static let lookUp = "WKMenuItemIdentifierLookUp"
+        static let translate = "WKMenuItemIdentifierTranslate"
+        static let share = "WKMenuItemIdentifierShareMenu"
+        static let openLink = "WKMenuItemIdentifierOpenLink"
+        static let copyLink = "WKMenuItemIdentifierCopyLink"
+    }
+
+    static func rebuild(_ menu: NSMenu, context: WebBridge.ContextInfo, model: ReaderModel) {
+        var system: [String: NSMenuItem] = [:]
+        for item in menu.items {
+            if let id = item.identifier?.rawValue { system[id] = item }
+        }
+        #if DEBUG
+        print("Folio context menu items:", menu.items.map { $0.identifier?.rawValue ?? $0.title })
+        #endif
+        menu.removeAllItems()
+
+        let isLink = system[ID.openLink] != nil || system[ID.copyLink] != nil
+        let isSelection = system[ID.copy] != nil
+
+        if isLink, let href = context.href, let url = URL(string: href) {
+            linkMenu(menu, url: url, raw: context.rawHref ?? href, model: model)
+        } else if isSelection {
+            selectionMenu(menu, text: context.text, system: system, model: model)
+        } else {
+            blankMenu(menu, model: model)
+        }
+    }
+
+    private static func quoted(_ text: String) -> String {
+        let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        return flat.count > 16 ? String(flat.prefix(16)) + "…" : flat
+    }
+
+    private static func selectionMenu(_ menu: NSMenu, text: String, system: [String: NSMenuItem], model: ReaderModel) {
+        if let copy = system[ID.copy] {
+            copy.title = "拷贝"
+            menu.addItem(copy)
+        }
+        if model.kind.isMarkdown && !model.showSource {
+            menu.addItem(ActionMenuItem("拷贝为 Markdown", key: "c", modifiers: [.command, .shift]) { model.copySelectionAsMarkdown() })
+        }
+        let q = quoted(text)
+        var tail: [NSMenuItem] = []
+        if let lookUp = system[ID.lookUp] {
+            lookUp.title = q.isEmpty ? "查询" : "查询“\(q)”"
+            lookUp.keyEquivalent = "d"
+            lookUp.keyEquivalentModifierMask = [.control, .command]
+            tail.append(lookUp)
+        }
+        if let translate = system[ID.translate] {
+            translate.title = q.isEmpty ? "翻译" : "翻译“\(q)”"
+            tail.append(translate)
+        }
+        if !tail.isEmpty {
+            menu.addItem(.separator())
+            tail.forEach(menu.addItem)
+        }
+        menu.addItem(.separator())
+        if let share = system[ID.share] {
+            share.title = "共享…"
+            menu.addItem(share)
+        } else {
+            menu.addItem(shareItem([text]))
+        }
+    }
+
+    private static func linkMenu(_ menu: NSMenu, url: URL, raw: String, model: ReaderModel) {
+        menu.addItem(ActionMenuItem("打开") { model.followLink(url.absoluteString, newWindow: false) })
+        menu.addItem(ActionMenuItem("在新窗口中打开") { model.followLink(url.absoluteString, newWindow: true) })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("拷贝链接") {
+            Pasteboard.copy(url.isFileURL ? raw : url.absoluteString)
+            model.showCopied("已拷贝链接")
+        })
+        if url.isFileURL {
+            menu.addItem(ActionMenuItem("拷贝链接的完整路径") {
+                Pasteboard.copy(url.standardizedFileURL.path)
+                model.showCopied("已拷贝路径")
+            })
+        }
+        menu.addItem(.separator())
+        menu.addItem(shareItem([url]))
+    }
+
+    private static func blankMenu(_ menu: NSMenu, model: ReaderModel) {
+        let fm = FileManagerApp.current
+        menu.addItem(ActionMenuItem("拷贝路径", key: "c", modifiers: [.command, .option]) { model.copyPath() })
+        menu.addItem(ActionMenuItem("拷贝文件名") { model.copyFileName() })
+        menu.addItem(ActionMenuItem("拷贝全文为富文本") { model.copyAllAsRichText() })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("在编辑器中打开", key: "e") { model.openInEditor() })
+        menu.addItem(ActionMenuItem(fm.revealTitle, key: "r", modifiers: [.command, .shift]) { model.reveal() })
+        menu.addItem(.separator())
+        if model.kind.isMarkdown {
+            let source = ActionMenuItem("显示源码", key: "u") { model.toggleSource() }
+            source.state = model.showSource ? .on : .off
+            menu.addItem(source)
+        }
+        let outline = ActionMenuItem("显示大纲", key: "s", modifiers: [.control, .command]) { model.toggleSidebar() }
+        outline.state = model.sidebarVisible ? .on : .off
+        menu.addItem(outline)
+        menu.addItem(.separator())
+        if let url = model.fileURL { menu.addItem(shareItem([url])) }
+    }
+
+    private static func shareItem(_ items: [Any]) -> NSMenuItem {
+        let item = NSSharingServicePicker(items: items).standardShareMenuItem
+        item.title = "共享…"
+        return item
+    }
+}

@@ -147,3 +147,9 @@ Glass backgrounds, shadows and highlight colors are in each board's `renderVals(
 - Annotations: selecting text shows a small toolbar (four highlight colors, 添加笔记, 拷贝). Notes sit in the right margin next to their highlight; the toolbar button in the window header hides them.
 - Settings gain a "快速打开" group (global shortcut, install the `folio` command) and "启动时恢复上次的窗口".
 - Spec only, no screen: the CLI itself, session restore, `j`/`k`/`[`/`]`/`gg`/`G`, virtualized rendering for large files, rich-text copy formats.
+
+## Development
+
+- Build and run: open `Folio.xcodeproj` in Xcode, or `xcodebuild -scheme Folio build`
+- Tests: `xcodebuild -scheme Folio test`. `FolioTests` is hosted in the app; besides unit tests for encoding detection, file kinds, relative times, the file watcher and folder listing, `ReaderEndToEndTests` opens real windows and checks the rendered page (Markdown features, sanitizing, reload keeping scroll, log tail, file states, links)
+- Web dependencies: the bundle in `Folio/Web/vendor` is committed, so building needs no node. After changing a dependency in `tools/web/package.json`, run `npm install && npm run build` in `tools/web`
