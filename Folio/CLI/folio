@@ -1,0 +1,31 @@
+#!/bin/sh
+# folio: open files and folders in Folio from the command line.
+#   folio .            the current folder
+#   folio README.md    a file
+# Installed as a symlink from Settings; it opens the app bundle it lives in.
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+app=${self%/Contents/Resources/folio}
+
+if [ $# -eq 0 ]; then
+  set -- .
+fi
+
+for arg in "$@"; do
+  if [ ! -e "$arg" ]; then
+    echo "folio: $arg: No such file or directory" >&2
+    exit 1
+  fi
+done
+
+if [ -d "$app" ] && [ "$app" != "$self" ]; then
+  exec open -a "$app" "$@"
+fi
+exec open -b com.ffkiyo.Folio "$@"

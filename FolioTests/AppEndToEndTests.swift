@@ -235,4 +235,46 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertTrue(HotKey.shared.register(combo))
         XCTAssertTrue(HotKey.shared.register(nil))
     }
+
+    // MARK: Command line
+
+    private func run(_ executable: URL, _ args: [String], in cwd: URL) throws -> (status: Int32, stderr: String) {
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = args
+        process.currentDirectoryURL = cwd
+        let err = Pipe()
+        process.standardError = err
+        try process.run()
+        process.waitUntilExit()
+        let text = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return (process.terminationStatus, text)
+    }
+
+    func testCommandLineToolOpensFolderAndFile() async throws {
+        let bin = folder.url.appendingPathComponent("bin", isDirectory: true)
+        let link = bin.appendingPathComponent("folio")
+        let tool = CommandLineTool()
+        XCTAssertTrue(tool.install(link: link), tool.lastError ?? "")
+        XCTAssertTrue(CommandLineTool.points(link, to: CommandLineTool.script))
+
+        let project = folder.url.appendingPathComponent("CLIProject", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let readme = folder.write("CLIProject/README.md", "# From the shell")
+        closeReaderWindows()
+
+        // `folio .` from inside the folder: the running app gets the folder and opens its newest file.
+        XCTAssertEqual(try run(link, ["."], in: project).status, 0)
+        await waitUntil("folder window", timeout: 8) { self.readerModels.contains { $0.folder?.url.path == project.path } }
+        XCTAssertEqual(readerModels.first?.fileURL, readme)
+
+        // `folio README.md` brings the window that already shows it forward.
+        XCTAssertEqual(try run(link, ["README.md"], in: project).status, 0)
+        try? await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(readerModels.count, 1)
+
+        let missing = try run(link, ["nope.md"], in: project)
+        XCTAssertEqual(missing.status, 1)
+        XCTAssertTrue(missing.stderr.contains("No such file"))
+    }
 }

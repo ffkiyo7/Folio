@@ -111,6 +111,8 @@ private struct GeneralSettings: View {
 }
 
 private struct QuickOpenSettings: View {
+    private let tool = CommandLineTool.shared
+
     var body: some View {
         Section("快速打开") {
             LabeledContent {
@@ -119,7 +121,25 @@ private struct QuickOpenSettings: View {
                 Text("唤出最近的文件夹")
                 Text("在任何 app 里按下，弹出最近打开过的文件夹")
             }
+            LabeledContent {
+                if tool.isInstalled {
+                    Label("已安装", systemImage: "checkmark")
+                        .labelStyle(CheckLabelStyle())
+                        .foregroundStyle(.secondary)
+                        .help(CommandLineTool.defaultLink.path)
+                } else {
+                    Button("安装 folio 命令") { tool.install() }
+                }
+            } label: {
+                Text("命令行工具")
+                Text("folio .　folio README.md")
+                    .font(.system(size: 11, design: .monospaced))
+                if let error = tool.lastError {
+                    Text(error).foregroundStyle(Color(nsColor: Palette.warning))
+                }
+            }
         }
+        .onAppear { tool.refresh() }
     }
 }
 
