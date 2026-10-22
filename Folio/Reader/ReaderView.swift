@@ -75,7 +75,16 @@ struct ReaderView: View {
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .onChange(of: accent) { model.updateDocumentAccent() }
         .onChange(of: documentAccent) { model.updateDocumentAccent() }
-        .onChange(of: opacity, initial: true) { _, value in model.window?.isOpaque = value >= 100 }
+        .background {
+            if opacity < 100 {
+                ZStack {
+                    BehindWindowBlur()
+                    Color(nsColor: Palette.documentBackground).opacity(max(opacity, 40) / 100)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .onChange(of: opacity, initial: true) { _, value in model.setTranslucent(value < 100) }
     }
 }
 
@@ -106,17 +115,8 @@ struct ReaderDetail: View {
             .animation(.easeOut(duration: 0.12), value: model.search.showResults)
         }
         .animation(.easeOut(duration: 0.2), value: model.gone)
-        .background {
-            // Below 100 % the desktop shows through the reading area, blurred.
-            if opacity < 100 {
-                ZStack {
-                    BehindWindowBlur()
-                    Color(nsColor: Palette.documentBackground).opacity(max(opacity, 40) / 100)
-                }
-            } else {
-                Color(nsColor: Palette.documentBackground)
-            }
-        }
+        // Below 100 % the window-wide translucent background (ReaderView) shows through instead.
+        .background(opacity < 100 ? Color.clear : Color(nsColor: Palette.documentBackground))
     }
 
     @ViewBuilder private var stateView: some View {
@@ -153,7 +153,8 @@ struct BehindWindowBlur: NSViewRepresentable {
         let view = NSVisualEffectView()
         view.blendingMode = .behindWindow
         view.material = .underWindowBackground
-        view.state = .followsWindowActiveState
+        // Stays translucent when the window is inactive, instead of turning flat grey.
+        view.state = .active
         return view
     }
 

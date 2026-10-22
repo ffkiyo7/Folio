@@ -27,12 +27,14 @@
   --body-size: 15px;
   --measure: 720px;
   --page-alpha: 1;
-  --page: color-mix(in srgb, var(--bg) calc(var(--page-alpha) * 100%), transparent);
+  --bg-rgb: 255, 255, 255; /* --bg as components, for the translucent page */
+  --page: rgba(var(--bg-rgb), var(--page-alpha));
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1E1E20;
+    --bg-rgb: 30, 30, 32;
     --text: #F5F5F7;
     --secondary: #A1A1A6;
     --stale: rgba(245, 245, 247, 0.45);

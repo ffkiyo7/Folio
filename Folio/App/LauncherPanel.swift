@@ -43,13 +43,9 @@ final class LauncherPanel: NSPanel {
 
     private init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
-                   styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+                   // Borderless: a titled window draws its own rim around the glass, which reads as a stray outline.
+                   styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: true)
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        standardWindowButton(.closeButton)?.isHidden = true
-        standardWindowButton(.miniaturizeButton)?.isHidden = true
-        standardWindowButton(.zoomButton)?.isHidden = true
         isMovableByWindowBackground = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -83,6 +79,7 @@ final class LauncherPanel: NSPanel {
             setFrame(NSRect(x: visible.midX - size.width / 2, y: visible.maxY - visible.height * 0.22 - size.height,
                             width: size.width, height: size.height), display: false)
         }
+        invalidateShadow() // the shadow follows the rounded glass, not the window rectangle
         NSApp.activate()
         makeKeyAndOrderFront(nil)
     }

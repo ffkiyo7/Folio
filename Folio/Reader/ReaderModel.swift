@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import WebKit
 
 /// One reading window: a folder, the file open in it, and what the reader shows.
 @Observable
@@ -441,6 +442,14 @@ final class ReaderModel {
     func scrollTo(heading id: String) {
         web.scrollToHeading(id)
         currentHeading = id
+    }
+
+    /// Window opacity below 100 %: the window stops painting its own background, so the blurred desktop
+    /// behind it shows through one translucent surface under both the sidebar and the page.
+    func setTranslucent(_ on: Bool) {
+        window?.isOpaque = !on
+        window?.backgroundColor = on ? .clear : .windowBackgroundColor
+        web.view.underPageBackgroundColor = on ? .clear : Palette.documentBackground
     }
 
     func updateDocumentAccent() {

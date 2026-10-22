@@ -192,6 +192,22 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.object(forKey: "AppleAccentColor"))
     }
 
+    func testWindowOpacity() async {
+        let model = openWindow(folder.write("a.md", "text"))
+        await waitRendered(model, "document.querySelector('.md') !== null")
+        XCTAssertEqual(model.window?.isOpaque, true, "an opaque window keeps painting its background")
+        XCTAssertNotEqual(model.window?.backgroundColor, .clear)
+
+        set(Prefs.Key.windowOpacity, 70.0)
+        await waitUntil("translucent window") { model.window?.isOpaque == false }
+        XCTAssertEqual(model.window?.backgroundColor, .clear)
+        await waitRendered(model, "getComputedStyle(document.documentElement).backgroundColor.endsWith(', 0.7)')")
+
+        set(Prefs.Key.windowOpacity, 100.0)
+        await waitUntil("opaque again") { model.window?.isOpaque == true }
+        await waitRendered(model, "!getComputedStyle(document.documentElement).backgroundColor.startsWith('rgba')")
+    }
+
     // MARK: Session restore
 
     func testSessionRestoresWindowsFilesAndScroll() async {
@@ -250,6 +266,7 @@ final class AppEndToEndTests: XCTestCase {
         let panel = LauncherPanel.shared
         panel.show()
         XCTAssertTrue(panel.isVisible)
+        XCTAssertFalse(panel.styleMask.contains(.titled), "no window rim around the glass")
         let launcher = panel.launcher
         XCTAssertEqual(launcher.folders.first?.url.lastPathComponent, "LauncherProject")
 
