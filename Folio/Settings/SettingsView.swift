@@ -23,7 +23,7 @@ struct SettingsView: View {
     }
 }
 
-struct GeneralSettings: View {
+private struct GeneralSettings: View {
     private let defaults = DefaultApps.shared
     @AppStorage(Prefs.Key.restoreSession) private var restoreSession = true
     @AppStorage(Prefs.Key.autoReload) private var autoReload = true
@@ -147,7 +147,7 @@ private struct QuickOpenSettings: View {
     }
 }
 
-struct AppearanceSettings: View {
+private struct AppearanceSettings: View {
     @AppStorage(Prefs.Key.theme) private var theme: Prefs.Theme = .system
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
     @AppStorage(Prefs.Key.documentAccent) private var documentAccent = ""
