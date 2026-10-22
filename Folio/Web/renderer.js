@@ -467,11 +467,11 @@
 
   let ticking = false;
   window.addEventListener('scroll', () => {
+    reportAnchor(); // not in the frame callback: frames are throttled while the window is covered
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
       ticking = false;
-      reportAnchor();
       if (S.view) S.view.draw();
       trackHeading();
       if (S.kind === 'log') {

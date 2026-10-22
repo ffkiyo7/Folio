@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import UniformTypeIdentifiers
 import XCTest
 @testable import Folio
@@ -13,6 +14,7 @@ final class AppEndToEndTests: XCTestCase {
     ]
 
     override func tearDown() async throws {
+        LauncherPanel.shared.cancel()
         closeReaderWindows()
         WelcomeWindowController.close()
         // The test host shares the app's defaults domain: leave no settings behind.
@@ -46,7 +48,7 @@ final class AppEndToEndTests: XCTestCase {
     }
 
     private var readerModels: [ReaderModel] {
-        NSApp.windows.compactMap { ($0.windowController as? ReaderWindowController)?.model }
+        NSApp.windows.filter(\.isVisible).compactMap { ($0.windowController as? ReaderWindowController)?.model }
     }
 
     // MARK: Welcome
@@ -196,5 +198,41 @@ final class AppEndToEndTests: XCTestCase {
         // The missing file falls back to its folder, which opens its newest file; the missing folder is skipped.
         XCTAssertEqual(readerModels.count, 2)
         XCTAssertTrue(readerModels.allSatisfy { $0.folder?.url.path == folder.url.path })
+    }
+
+    // MARK: Global shortcut panel
+
+    func testLauncherReopensLastFileOfFolder() async throws {
+        let projects = folder.url.appendingPathComponent("LauncherProject", isDirectory: true)
+        try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        let readme = folder.write("LauncherProject/README.md", "# Readme")
+        let notes = folder.write("LauncherProject/notes.md", "# Notes")
+        let model = openWindow(readme)
+        model.open(notes) // the last file read in the folder
+        closeReaderWindows()
+
+        let panel = LauncherPanel.shared
+        panel.show()
+        XCTAssertTrue(panel.isVisible)
+        let launcher = panel.launcher
+        XCTAssertEqual(launcher.folders.first?.url.lastPathComponent, "LauncherProject")
+
+        launcher.query = "launcherproj"
+        XCTAssertEqual(launcher.filtered.map(\.url.lastPathComponent), ["LauncherProject"])
+        launcher.query = "no such folder"
+        XCTAssertTrue(launcher.filtered.isEmpty)
+
+        launcher.query = ""
+        panel.pick(launcher.filtered[0])
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertEqual(readerModels.map(\.fileURL), [notes])
+    }
+
+    func testHotKeyRegistration() {
+        let combo = KeyCombo(keyCode: 111, modifiers: UInt32(controlKey | optionKey | shiftKey), key: "F12")
+        XCTAssertEqual(KeyCombo(combo.rawValue), combo)
+        XCTAssertEqual(KeyCombo.default.display, "⌥ Space")
+        XCTAssertTrue(HotKey.shared.register(combo))
+        XCTAssertTrue(HotKey.shared.register(nil))
     }
 }

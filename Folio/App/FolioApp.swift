@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Prefs.applyTheme()
         WebViewPool.shared.prewarm()
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
+        HotKey.shared.handler = { LauncherPanel.shared.toggle() }
+        HotKey.shared.registerStored()
         // Files from Finder arrive just after launch; with nothing to open, the welcome window shows.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             guard !self.openedAtLaunch && !WindowManager.shared.hasWindows else { return }

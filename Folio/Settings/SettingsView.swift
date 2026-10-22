@@ -110,10 +110,16 @@ private struct GeneralSettings: View {
     }
 }
 
-/// Placeholder until the global shortcut and the command line tool land; filled in by later steps.
 private struct QuickOpenSettings: View {
     var body: some View {
-        EmptyView()
+        Section("快速打开") {
+            LabeledContent {
+                HotKeyRecorder()
+            } label: {
+                Text("唤出最近的文件夹")
+                Text("在任何 app 里按下，弹出最近打开过的文件夹")
+            }
+        }
     }
 }
 
