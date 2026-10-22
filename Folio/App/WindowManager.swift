@@ -12,6 +12,8 @@ final class WindowManager {
     private(set) var keyModel: ReaderModel?
 
     var hasWindows: Bool { !controllers.isEmpty }
+    /// Windows closing because the app quits stay in the saved session.
+    @ObservationIgnored var isTerminating = false
 
     /// Folders always get a new window; a file already open somewhere brings that window forward.
     func open(_ urls: [URL]) {
@@ -27,9 +29,14 @@ final class WindowManager {
         NSApp.activate()
     }
 
-    func openInNewWindow(_ url: URL) {
-        let controller = ReaderWindowController(model: ReaderModel(url: url))
-        if let last = controllers.last?.window, let window = controller.window {
+    /// `frame` and `anchor` put a restored window back where it was.
+    func openInNewWindow(_ url: URL, frame: NSRect? = nil, anchor: ReaderModel.Anchor? = nil) {
+        let model = ReaderModel(url: url)
+        model.restoreAnchor = anchor
+        let controller = ReaderWindowController(model: model)
+        if let frame, let window = controller.window, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
+            window.setFrame(frame, display: false)
+        } else if let last = controllers.last?.window, let window = controller.window {
             window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
         } else {
             controller.window?.center()
@@ -54,6 +61,7 @@ final class WindowManager {
     fileprivate func closed(_ controller: ReaderWindowController) {
         controllers.removeAll { $0 === controller }
         if keyModel === controller.model { keyModel = nil }
+        if !isTerminating { Session.scheduleSave() }
     }
 
     fileprivate func becameKey(_ controller: ReaderWindowController) {
@@ -90,7 +98,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         WindowManager.shared.becameKey(self)
+        Session.scheduleSave()
     }
+
+    func windowDidMove(_ notification: Notification) { Session.scheduleSave() }
+    func windowDidEndLiveResize(_ notification: Notification) { Session.scheduleSave() }
 
     func windowWillClose(_ notification: Notification) {
         WindowManager.shared.closed(self)

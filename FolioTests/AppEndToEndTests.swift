@@ -153,4 +153,48 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertEqual(ReaderModel.firstChangedLine("a\nb", "a\nb\nc"), 2)
         XCTAssertEqual(ReaderModel.firstChangedLine("a\nb\nc", "a"), 0)
     }
+
+    // MARK: Session restore
+
+    func testSessionRestoresWindowsFilesAndScroll() async {
+        let long = openWindow(folder.write("long.md", longMarkdown().joined(separator: "\n\n")))
+        await waitRendered(long, "document.querySelectorAll('.md p').length === 200")
+        let sub = folder.url.appendingPathComponent("empty", isDirectory: true)
+        try? FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let empty = openWindow(sub)
+        await waitUntil("folder window") { empty.content == .noFile }
+
+        _ = await js(long, "(window.scrollTo(0, 5000), true)")
+        await waitUntil("anchor reported") { (long.anchor?.line ?? 0) > 0 }
+        let line = long.anchor!.line
+        let frame = long.window!.frame
+        Session.save()
+        XCTAssertEqual(Session.load().count, 2)
+
+        closeReaderWindows()
+        XCTAssertTrue(Session.restore())
+        XCTAssertEqual(Set(readerModels.map { $0.fileURL?.lastPathComponent ?? $0.folder!.name }), ["long.md", "empty"])
+        let restored = readerModels.first { $0.fileURL?.lastPathComponent == "long.md" }!
+        XCTAssertEqual(restored.window?.frame, frame)
+        await waitRendered(restored, "document.querySelectorAll('.md p').length === 200")
+        let scrolled = await js(restored, "window.scrollY") as? Double ?? 0
+        XCTAssertGreaterThan(scrolled, 3000)
+        // Restoring scrolls, so the page reports the same first visible line again.
+        await waitUntil("reading position is back") { restored.anchor?.line == line }
+    }
+
+    func testSessionSkipsMissingFiles() {
+        let kept = folder.write("kept.md", "x")
+        let gone = folder.url.appendingPathComponent("gone.md")
+        Session.save([
+            Session.Entry(folder: folder.url, file: gone, anchor: nil, frame: nil),
+            Session.Entry(folder: folder.url, file: kept, anchor: nil, frame: nil),
+            Session.Entry(folder: folder.url.appendingPathComponent("nowhere"), file: nil, anchor: nil, frame: nil)
+        ])
+        closeReaderWindows()
+        XCTAssertTrue(Session.restore())
+        // The missing file falls back to its folder, which opens its newest file; the missing folder is skipped.
+        XCTAssertEqual(readerModels.count, 2)
+        XCTAssertTrue(readerModels.allSatisfy { $0.folder?.url.path == folder.url.path })
+    }
 }

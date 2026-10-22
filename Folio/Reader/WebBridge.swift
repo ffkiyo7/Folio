@@ -104,6 +104,10 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
             if items.isEmpty { model?.currentHeading = nil }
         case "heading":
             model?.currentHeading = body["id"] as? String
+        case "anchor":
+            if let line = body["line"] as? Int {
+                model?.anchorChanged(ReaderModel.Anchor(line: line, delta: body["delta"] as? Double ?? 0))
+            }
         case "link":
             if let href = body["href"] as? String {
                 model?.followLink(href, newWindow: body["newWindow"] as? Bool ?? false)

@@ -24,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         // Files from Finder arrive just after launch; with nothing to open, the welcome window shows.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            if !self.openedAtLaunch && !WindowManager.shared.hasWindows {
+            guard !self.openedAtLaunch && !WindowManager.shared.hasWindows else { return }
+            if !(Prefs.restoreSession && Session.restore()) {
                 WelcomeWindowController.show()
             }
         }
@@ -38,6 +39,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { WelcomeWindowController.show() }
         return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        WindowManager.shared.isTerminating = true
+        Session.save()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

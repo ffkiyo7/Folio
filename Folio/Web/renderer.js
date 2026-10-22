@@ -325,7 +325,8 @@
   };
 
   const render = (p) => {
-    const anchor = p.preserve ? captureAnchor() : null;
+    // `restore` is the reading position saved with the last session.
+    const anchor = p.preserve ? captureAnchor() : (p.restore || null);
     clearFlash();
     matches = [];
     S.kind = p.kind;
@@ -454,12 +455,23 @@
     window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 16, behavior: 'auto' });
   };
 
+  // The reading position goes back to the app after scrolling settles, for session restore.
+  let anchorTimer = null;
+  const reportAnchor = () => {
+    clearTimeout(anchorTimer);
+    anchorTimer = setTimeout(() => {
+      const a = captureAnchor();
+      if (a) post({ type: 'anchor', line: a.line, delta: a.delta });
+    }, 250);
+  };
+
   let ticking = false;
   window.addEventListener('scroll', () => {
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
       ticking = false;
+      reportAnchor();
       if (S.view) S.view.draw();
       trackHeading();
       if (S.kind === 'log') {

@@ -15,6 +15,12 @@ final class ReaderModel {
         case noFile
     }
 
+    /// A reading position: the first visible source line and how far its top is from the window's top.
+    struct Anchor: Equatable {
+        var line: Int
+        var delta: Double
+    }
+
     /// The line under the title: the path, or for a few seconds a short status in its place.
     enum Notice: Equatable { case path, updated, copied }
 
@@ -29,6 +35,10 @@ final class ReaderModel {
     private(set) var notice: Notice = .path
     private(set) var copiedLabel = "已拷贝路径"
     private(set) var showSource = false
+    /// Where the reader is in the open file, as last reported by the page.
+    @ObservationIgnored private(set) var anchor: Anchor?
+    /// Applied by the first render of the file, for session restore.
+    @ObservationIgnored var restoreAnchor: Anchor?
     var outline: [OutlineItem] = []
     var currentHeading: String?
     var columnVisibility: NavigationSplitViewVisibility = .all
@@ -120,6 +130,7 @@ final class ReaderModel {
             return
         }
         fileURL = url
+        anchor = nil
         kind = FileKind(url: url)
         showSource = false
         forceText = false
@@ -136,6 +147,7 @@ final class ReaderModel {
         window?.title = title
         window?.representedURL = url
         Recents.noteOpened(file: url)
+        Session.scheduleSave()
         startWatching()
         load(external: false)
     }
@@ -260,6 +272,8 @@ final class ReaderModel {
         if let base = fileURL?.deletingLastPathComponent() { payload["base"] = base.absoluteString }
         if let pendingFragment { payload["fragment"] = pendingFragment }
         pendingFragment = nil
+        if let restoreAnchor, !preserve { payload["restore"] = ["line": restoreAnchor.line, "delta": restoreAnchor.delta] }
+        restoreAnchor = nil
         if let pendingReveal { payload["reveal"] = ["line": pendingReveal.line, "query": pendingReveal.query] }
         pendingReveal = nil
         switch kind {
@@ -294,6 +308,11 @@ final class ReaderModel {
     func reload() {
         guard fileURL != nil else { return }
         load(external: true)
+    }
+
+    func anchorChanged(_ anchor: Anchor) {
+        self.anchor = anchor
+        Session.scheduleSave()
     }
 
     private func styleChanged() {
