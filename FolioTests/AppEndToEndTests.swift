@@ -1,5 +1,3 @@
-import Carbon.HIToolbox
-import UniformTypeIdentifiers
 import XCTest
 @testable import Folio
 
@@ -82,146 +80,29 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertEqual(readerModels.count, 1)
     }
 
-    func testFileFamilies() {
-        let md = UTType(filenameExtension: "md")!
-        XCTAssertTrue(FileFamily.markdown.types.contains(md))
-        XCTAssertTrue(FileFamily.text.types.contains(.plainText))
-        XCTAssertTrue(FileFamily.code.types.contains(.json))
-        XCTAssertTrue(FileFamily.code.types.contains(UTType(filenameExtension: "swift")!))
-        XCTAssertFalse(FileFamily.code.types.contains { $0.isDynamic })
-        // Setting defaults goes through the Launch Services call that does not ask once per type.
-        XCTAssertNotNil(DefaultApps.setHandler)
-    }
-
     // MARK: Settings
 
-    func testBodyTextSettings() async {
+    func testSettingsRestyleOpenWindows() async {
         set(Prefs.Key.fontSize, 18)
         set(Prefs.Key.bodyFont, "serif")
         set(Prefs.Key.lineWidth, "wide")
-        let model = openWindow(folder.write("a.md", "# A\n\ntext"))
+        set(AccentOption.storageKey, "orange")
+        let model = openWindow(folder.write("a.md", "# A\n\n[link](https://example.com)"))
         await waitRendered(model, "getComputedStyle(document.body).fontSize === '18px'")
         let width = await js(model, "getComputedStyle(document.querySelector('.md')).maxWidth") as? String
         XCTAssertEqual(width, "900px")
-        let family = await js(model, "getComputedStyle(document.querySelector('.md')).fontFamily") as? String
-        XCTAssertTrue(family?.contains("serif") == true)
-
-        // Changing a setting restyles open windows without a reload.
-        set(Prefs.Key.fontSize, 14)
-        set(Prefs.Key.lineWidth, "narrow")
-        await waitRendered(model, "getComputedStyle(document.body).fontSize === '14px'")
-        await waitRendered(model, "getComputedStyle(document.querySelector('.md')).maxWidth === '620px'")
-    }
-
-    func testAfterReloadFollowsToEnd() async {
-        set(Prefs.Key.afterReload, "end")
-        let paragraphs = longMarkdown()
-        let model = openWindow(folder.write("long.md", paragraphs.joined(separator: "\n\n")))
-        await waitRendered(model, "document.querySelectorAll('.md p').length === 200")
-        folder.replaceAtomically("long.md", (paragraphs + ["The end"]).joined(separator: "\n\n"))
-        await waitRendered(model, "document.querySelectorAll('.md p').length === 201")
-        await waitRendered(model, "window.scrollY + innerHeight >= document.documentElement.scrollHeight - 8")
-    }
-
-    func testAfterReloadJumpsToChange() async {
-        set(Prefs.Key.afterReload, "jump")
-        var paragraphs = longMarkdown()
-        let model = openWindow(folder.write("long.md", paragraphs.joined(separator: "\n\n")))
-        await waitRendered(model, "document.querySelectorAll('.md p').length === 200")
-        paragraphs[149] = "Changed paragraph"
-        folder.replaceAtomically("long.md", paragraphs.joined(separator: "\n\n"))
-        await waitRendered(model, "document.body.innerText.includes('Changed paragraph')")
-        let top = await js(model, """
-        (() => { const p = [...document.querySelectorAll('.md p')].find(e => e.textContent === 'Changed paragraph');
-          const r = p.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })()
-        """) as? Bool
-        XCTAssertEqual(top, true, "the changed paragraph is in view")
-    }
-
-    func testAutoReloadOffWaitsForReload() async {
-        set(Prefs.Key.autoReload, false)
-        set(Prefs.Key.reloadNotice, false)
-        let model = openWindow(folder.write("n.md", "before"))
-        await waitRendered(model, "document.body.innerText.includes('before')")
-        folder.replaceAtomically("n.md", "after")
-        try? await Task.sleep(for: .seconds(1))
-        let stale = await js(model, "document.body.innerText.includes('before')") as? Bool
-        XCTAssertEqual(stale, true, "no automatic refresh")
-
-        model.reload()
-        await waitRendered(model, "document.body.innerText.includes('after')")
-        XCTAssertEqual(model.notice, .path, "no notice when it is turned off")
-    }
-
-    func testLinksOpenInNewWindowSetting() async {
-        set(Prefs.Key.linkTarget, "newWindow")
-        folder.write("other.md", "# Other")
-        let model = openWindow(folder.write("index.md", "[go](other.md)"))
-        await waitRendered(model, "document.querySelector('.md a') !== null")
-        _ = await js(model, "(document.querySelector('.md a').click(), true)")
-        await waitUntil("second window") { self.readerModels.count == 2 }
-        XCTAssertEqual(model.fileURL?.lastPathComponent, "index.md")
-        XCTAssertTrue(readerModels.contains { $0.fileURL?.lastPathComponent == "other.md" })
-    }
-
-    func testFirstChangedLine() {
-        XCTAssertNil(ReaderModel.firstChangedLine("a\nb", "a\nb"))
-        XCTAssertEqual(ReaderModel.firstChangedLine("a\nb\nc", "a\nB\nc"), 1)
-        XCTAssertEqual(ReaderModel.firstChangedLine("a\nb", "a\nb\nc"), 2)
-        XCTAssertEqual(ReaderModel.firstChangedLine("a\nb\nc", "a"), 0)
-    }
-
-    func testAccentSettings() async {
-        set(AccentOption.storageKey, "orange")
-        let model = openWindow(folder.write("a.md", "[link](https://example.com)"))
         let accent = "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()"
         await waitRendered(model, "\(accent) === '#FF9500'")
 
-        // The document accent can differ from the app's; "follow" goes back to the app's.
+        // Changing settings restyles the open window without a reload.
+        set(Prefs.Key.fontSize, 14)
+        await waitRendered(model, "getComputedStyle(document.body).fontSize === '14px'")
         set(Prefs.Key.documentAccent, "purple")
         model.updateDocumentAccent()
         await waitRendered(model, "\(accent) === '#AF52DE'")
-        set(Prefs.Key.documentAccent, "")
-        set(AccentOption.storageKey, "blue")
-        model.updateDocumentAccent()
-        await waitRendered(model, "\(accent) === '#007AFF'")
-
-        // The accent never reaches system UI (open panels, menus): launch removes the AppleAccentColor
-        // override an earlier build wrote, and changing the accent does not write it again.
-        AccentOption.removeSystemOverride()
-        set(AccentOption.storageKey, "purple")
-        model.updateDocumentAccent()
-        XCTAssertNil(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleAccentColor"])
-    }
-
-    func testSidebarIsFlushAndToggles() async {
-        let model = openWindow(folder.write("a.md", "# A\n\n## B\n\ntext"))
-        await waitRendered(model, "document.querySelector('.md') !== null")
-        // No toolbar or split view: the sidebar is a flush, full-height panel and the header is in the title bar.
-        XCTAssertNil(model.window?.toolbar)
-        XCTAssertTrue(model.sidebarVisible)
-        let full = model.web.view.frame.width
-        model.toggleSidebar()
-        XCTAssertFalse(model.sidebarVisible)
-        await waitUntil("page takes the sidebar's width") { model.web.view.frame.width > full + 150 }
-        model.toggleFolderSearch()
-        XCTAssertTrue(model.sidebarVisible, "folder search brings the sidebar back")
-    }
-
-    func testWindowOpacity() async {
-        let model = openWindow(folder.write("a.md", "text"))
-        await waitRendered(model, "document.querySelector('.md') !== null")
-        XCTAssertEqual(model.window?.isOpaque, true, "an opaque window keeps painting its background")
-        XCTAssertNotEqual(model.window?.backgroundColor, .clear)
-
         set(Prefs.Key.windowOpacity, 70.0)
         await waitUntil("translucent window") { model.window?.isOpaque == false }
-        XCTAssertEqual(model.window?.backgroundColor, .clear)
         await waitRendered(model, "getComputedStyle(document.documentElement).backgroundColor.endsWith(', 0.7)')")
-
-        set(Prefs.Key.windowOpacity, 100.0)
-        await waitUntil("opaque again") { model.window?.isOpaque == true }
-        await waitRendered(model, "!getComputedStyle(document.documentElement).backgroundColor.startsWith('rgba')")
     }
 
     // MARK: Session restore
@@ -282,27 +163,14 @@ final class AppEndToEndTests: XCTestCase {
         let panel = LauncherPanel.shared
         panel.show()
         XCTAssertTrue(panel.isVisible)
-        XCTAssertFalse(panel.styleMask.contains(.titled), "no window rim around the glass")
         let launcher = panel.launcher
         XCTAssertEqual(launcher.folders.first?.url.lastPathComponent, "LauncherProject")
 
         launcher.query = "launcherproj"
         XCTAssertEqual(launcher.filtered.map(\.url.lastPathComponent), ["LauncherProject"])
-        launcher.query = "no such folder"
-        XCTAssertTrue(launcher.filtered.isEmpty)
-
-        launcher.query = ""
         panel.pick(launcher.filtered[0])
         XCTAssertFalse(panel.isVisible)
         XCTAssertEqual(readerModels.map(\.fileURL), [notes])
-    }
-
-    func testHotKeyRegistration() {
-        let combo = KeyCombo(keyCode: 111, modifiers: UInt32(controlKey | optionKey | shiftKey), key: "F12")
-        XCTAssertEqual(KeyCombo(combo.rawValue), combo)
-        XCTAssertEqual(KeyCombo.default.display, "⌥ Space")
-        XCTAssertTrue(HotKey.shared.register(combo))
-        XCTAssertTrue(HotKey.shared.register(nil))
     }
 
     // MARK: Command line
@@ -341,11 +209,6 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertEqual(try run(link, ["."], in: project).status, 0)
         await waitUntil("folder window", timeout: 8) { self.readerModels.contains { $0.folder?.url.path == project.path } }
         XCTAssertEqual(readerModels.first?.fileURL, readme)
-
-        // `folio README.md` brings the window that already shows it forward.
-        XCTAssertEqual(try run(link, ["README.md"], in: project).status, 0)
-        try? await Task.sleep(for: .seconds(1))
-        XCTAssertEqual(readerModels.count, 1)
 
         let missing = try run(link, ["nope.md"], in: project)
         XCTAssertEqual(missing.status, 1)

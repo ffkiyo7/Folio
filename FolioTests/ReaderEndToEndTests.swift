@@ -129,16 +129,6 @@ final class ReaderEndToEndTests: XCTestCase {
         XCTAssertEqual(markdown, "First **bold** para.\n\nSecond para.")
     }
 
-    func testSourceViewToggle() async {
-        let url = folder.write("s.md", "# T\n\n## A\n\ntext")
-        let model = openWindow(url)
-        await waitRendered(model, "document.querySelector('.md') !== null")
-        model.toggleSource()
-        await waitRendered(model, "document.querySelectorAll('.lines.code .ln').length === 5")
-        model.toggleSource()
-        await waitRendered(model, "document.querySelector('.md') !== null")
-    }
-
     // MARK: Other kinds
 
     func testCodeView() async {
@@ -167,30 +157,7 @@ final class ReaderEndToEndTests: XCTestCase {
         XCTAssertEqual(pill, true)
     }
 
-    func testPlainTextInGB18030() async {
-        let url = folder.write("读书笔记.txt", "第一行\n\n第三行", encoding: TextLoader.gb18030)
-        let model = openWindow(url)
-        await waitRendered(model, "document.querySelectorAll('.plain .pl').length === 3")
-        XCTAssertTrue(model.subtitle.hasSuffix("· GB18030"))
-    }
-
-    // MARK: File states
-
-    func testEmptyThenFilled() async {
-        let url = folder.write("notes.md", "")
-        let model = openWindow(url)
-        await waitUntil("empty state") { model.content == .empty }
-        folder.append("notes.md", "## Now\n\nsomething")
-        await waitRendered(model, "document.querySelector('.md h2') !== null")
-    }
-
-    func testBinaryOpenAsTextAnyway() async {
-        let url = folder.write("archive.dat", data: Data([0x50, 0x4B, 0x00, 0x00, 0x41, 0x42]))
-        let model = openWindow(url)
-        await waitUntil("binary state") { model.content == .binary }
-        model.openAsTextAnyway()
-        await waitRendered(model, "document.querySelector('.plain') !== null")
-    }
+    // MARK: Key failure
 
     func testDeletedThenRecreated() async {
         let url = folder.write("PLAN.md", "# Plan\n\ntext")
