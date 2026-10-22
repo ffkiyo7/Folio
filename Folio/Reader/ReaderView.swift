@@ -70,6 +70,7 @@ struct ReaderHeader: View {
             Spacer(minLength: 12)
             if model.search.isOpen {
                 DocumentSearchField(search: model.search)
+                    .background(NoWindowDrag())
                     .glassEffect(.regular, in: Capsule())
                 Button { model.search.close() } label: {
                     Image(systemName: "xmark")
@@ -153,6 +154,18 @@ struct SidebarMaterial: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
         nsView.material = material
     }
+}
+
+/// Backing for the search field in the title bar's place. SwiftUI-drawn areas report themselves as window
+/// background, so a drag there (selecting text in the field) would move the window instead. Drawn pieces on
+/// top of it must not take hits, or they report as window background again.
+struct NoWindowDrag: NSViewRepresentable {
+    final class Backing: NSView {
+        override var mouseDownCanMoveWindow: Bool { false }
+    }
+
+    func makeNSView(context: Context) -> Backing { Backing() }
+    func updateNSView(_ nsView: Backing, context: Context) {}
 }
 
 /// A hairline between sidebar and page that also resizes the sidebar.
