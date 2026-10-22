@@ -28,7 +28,6 @@ final class WindowManager {
     }
 
     func openInNewWindow(_ url: URL) {
-        NSDocumentController.shared.noteNewRecentDocumentURL(url)
         let controller = ReaderWindowController(model: ReaderModel(url: url))
         if let last = controllers.last?.window, let window = controller.window {
             window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))

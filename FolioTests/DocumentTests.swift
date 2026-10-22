@@ -134,3 +134,34 @@ final class WatcherTests: XCTestCase {
         XCTAssertGreaterThan(changes, 0)
     }
 }
+
+@MainActor
+final class StoreTests: XCTestCase {
+    let folder = TempFolder()
+
+    func testRecents() throws {
+        let store = Store(url: folder.url.appendingPathComponent("test.sqlite"))
+        let sub = folder.url.appendingPathComponent("docs", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let a = folder.write("a.md", "a")
+        let b = folder.write("docs/b.md", "b")
+        let c = folder.write("c.md", "c")
+        Recents.noteOpened(file: a, store: store)
+        Recents.noteOpened(file: b, store: store)
+        Recents.noteOpened(file: c, store: store)
+        Recents.noteOpened(file: a, store: store)
+        XCTAssertEqual(Recents.files(store: store).map(\.url.lastPathComponent), ["a.md", "c.md", "b.md"])
+        // Each folder remembers the file last read in it.
+        let folders = Recents.folders(store: store)
+        XCTAssertEqual(folders.map(\.url.lastPathComponent), [folder.url.lastPathComponent, "docs"])
+        XCTAssertEqual(folders.first?.lastFile?.lastPathComponent, "a.md")
+
+        // Deleted files drop out of the list.
+        try FileManager.default.removeItem(at: c)
+        XCTAssertEqual(Recents.files(store: store).map(\.url.lastPathComponent), ["a.md", "b.md"])
+
+        // Visiting an empty folder keeps its last file.
+        Recents.noteOpened(folder: folder.url, store: store)
+        XCTAssertEqual(Recents.folders(store: store).first?.lastFile?.lastPathComponent, "a.md")
+    }
+}

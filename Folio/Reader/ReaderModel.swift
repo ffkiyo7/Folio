@@ -100,6 +100,7 @@ final class ReaderModel {
             fileURL = nil
             content = .noFile
             window?.title = title
+            Recents.noteOpened(folder: url)
         }
     }
 
@@ -129,6 +130,7 @@ final class ReaderModel {
         setFolder(url.deletingLastPathComponent())
         window?.title = title
         window?.representedURL = url
+        Recents.noteOpened(file: url)
         startWatching()
         load(external: false)
     }
