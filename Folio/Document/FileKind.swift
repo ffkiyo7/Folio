@@ -2,7 +2,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// How a file is shown. Decided from its name only; the content decides empty / binary later.
-enum FileKind: Equatable {
+nonisolated enum FileKind: Equatable, Sendable {
     case markdown
     /// `language` is a highlight.js language name; `label` is shown after the path.
     case code(language: String?, label: String)

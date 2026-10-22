@@ -35,6 +35,11 @@ final class ReaderModel {
     /// Set while a file or folder is dragged over the window.
     var dropTarget: URL?
     var isDropTargeted = false
+    let search = DocumentSearch()
+    /// ⌘P panel, while shown.
+    var quickOpen: QuickOpen?
+    /// ⇧⌘F, while it replaces the sidebar.
+    var folderSearch: FolderSearch?
 
     @ObservationIgnored let web = WebBridge()
     @ObservationIgnored weak var window: NSWindow?
@@ -46,9 +51,11 @@ final class ReaderModel {
     @ObservationIgnored private var reloadWork: DispatchWorkItem?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var pendingFragment: String?
+    @ObservationIgnored private var pendingReveal: (line: Int, query: String)?
 
     init(url: URL) {
         web.model = self
+        search.bridge = web
         if url.isDirectory {
             openFolder(url)
         } else {
@@ -97,10 +104,13 @@ final class ReaderModel {
     }
 
     /// Opens a file in this window.
-    func open(_ url: URL, fragment: String? = nil) {
+    func open(_ url: URL, fragment: String? = nil, reveal: (line: Int, query: String)? = nil) {
         let url = url.standardizedFileURL
         if url == fileURL {
             if let fragment { web.scrollToHeading(fragment) }
+            if let reveal {
+                if content == .text { web.reveal(line: reveal.line, query: reveal.query) } else { pendingReveal = reveal }
+            }
             return
         }
         fileURL = url
@@ -115,6 +125,7 @@ final class ReaderModel {
         encodingLabel = nil
         content = .loading
         pendingFragment = fragment
+        pendingReveal = reveal
         setFolder(url.deletingLastPathComponent())
         window?.title = title
         window?.representedURL = url
@@ -194,6 +205,7 @@ final class ReaderModel {
                loaded.data.count > old.count, loaded.data.starts(with: old),
                let delta = String(data: loaded.data.suffix(from: old.count), encoding: loaded.encoding) {
                 web.append(delta)
+                search.refresh()
             } else {
                 lastText = loaded.text
                 render(preserve: content == .text)
@@ -229,6 +241,8 @@ final class ReaderModel {
         if let base = fileURL?.deletingLastPathComponent() { payload["base"] = base.absoluteString }
         if let pendingFragment { payload["fragment"] = pendingFragment }
         pendingFragment = nil
+        if let pendingReveal { payload["reveal"] = ["line": pendingReveal.line, "query": pendingReveal.query] }
+        pendingReveal = nil
         switch kind {
         case .markdown where showSource:
             payload["kind"] = "code"
@@ -244,6 +258,7 @@ final class ReaderModel {
             payload["kind"] = "text"
         }
         web.render(payload)
+        search.refresh()
     }
 
     /// After the web content process restarts.
@@ -328,6 +343,38 @@ final class ReaderModel {
 
     func toggleSidebar() {
         withAnimation { columnVisibility = sidebarVisible ? .detailOnly : .all }
+    }
+
+    // MARK: Finding
+
+    func showQuickOpen() {
+        quickOpen = quickOpen == nil ? QuickOpen(folder: folder) : nil
+    }
+
+    func pickQuickOpen(_ row: QuickOpen.Row) {
+        quickOpen = nil
+        open(row.url, fragment: row.headingIndex.map { ":h\($0)" })
+    }
+
+    func toggleFolderSearch() {
+        if let folderSearch {
+            // A second ⇧⌘F while the field is not focused brings focus back instead of closing.
+            folderSearch.focus()
+            return
+        }
+        guard let folder else { return }
+        folderSearch = FolderSearch(folder: folder)
+        if !sidebarVisible { withAnimation { columnVisibility = .all } }
+    }
+
+    func closeFolderSearch() {
+        folderSearch = nil
+    }
+
+    func pickFolderHit(_ url: URL, _ hit: FolderSearch.Hit) {
+        guard let query = folderSearch?.query, !query.isEmpty else { return }
+        folderSearch?.current = (url, hit.line)
+        open(url, reveal: (hit.line, query))
     }
 
     func scrollTo(heading id: String) {

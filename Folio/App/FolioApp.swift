@@ -76,6 +76,26 @@ struct FolioCommands: Commands {
             Button("拷贝全文为富文本") { model?.copyAllAsRichText() }
                 .disabled(model?.content != .text)
         }
+        CommandGroup(replacing: .printItem) {}
+        CommandGroup(replacing: .textEditing) {
+            Button("查找…") { model?.search.open() }
+                .keyboardShortcut("f")
+                .disabled(model?.content != .text)
+            Button("查找下一个") { model?.search.step(1) }
+                .keyboardShortcut("g")
+                .disabled(model?.content != .text)
+            Button("查找上一个") { model?.search.step(-1) }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(model?.content != .text)
+        }
+        CommandMenu("前往") {
+            Button("快速跳转…") { model?.showQuickOpen() }
+                .keyboardShortcut("p")
+                .disabled(model?.folder == nil)
+            Button("在文件夹中搜索…") { model?.toggleFolderSearch() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(model?.folder == nil)
+        }
         CommandGroup(before: .sidebar) {
             Button(model?.showSource == true ? "显示渲染结果" : "显示源码") { model?.toggleSource() }
                 .keyboardShortcut("u")

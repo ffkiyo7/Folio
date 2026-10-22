@@ -21,7 +21,24 @@ struct ReaderView: View {
             }
             .sharedBackgroundVisibility(.hidden)
 
+            if model.search.isOpen {
+                ToolbarItem(placement: .primaryAction) {
+                    DocumentSearchField(search: model.search)
+                }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button("关闭搜索", systemImage: "xmark") { model.search.close() }
+                        .help("关闭搜索")
+                }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
+                if !model.search.isOpen {
+                    Button("查找", systemImage: "magnifyingglass") { model.search.open() }
+                        .help("在文档中搜索")
+                        .disabled(model.content != .text)
+                }
                 Button("在编辑器中打开", systemImage: "square.and.pencil") { model.openInEditor() }
                     .help("在编辑器中打开")
                     .disabled(model.fileURL == nil)
@@ -35,6 +52,18 @@ struct ReaderView: View {
         }
         .tint(accent.color)
         .onDrop(of: [.fileURL], delegate: WindowDropDelegate(model: model))
+        .overlay(alignment: .top) {
+            if let quickOpen = model.quickOpen {
+                ZStack(alignment: .top) {
+                    Color.black.opacity(0.001)
+                        .onTapGesture { model.quickOpen = nil }
+                    QuickOpenPanel(quickOpen: quickOpen, onPick: model.pickQuickOpen, onClose: { model.quickOpen = nil })
+                        .padding(.top, 90)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.quickOpen != nil)
         .overlay {
             if model.isDropTargeted {
                 DropOverlay(url: model.dropTarget)
@@ -58,11 +87,18 @@ struct ReaderDetail: View {
                     .padding(.bottom, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            ZStack {
+            ZStack(alignment: .topTrailing) {
                 WebReader(view: model.web.view)
                     .opacity(model.content == .text ? 1 : 0)
                 stateView
+                if model.search.isOpen && model.search.showResults && !model.search.query.isEmpty {
+                    DocumentSearchResults(search: model.search)
+                        .padding(.top, 2)
+                        .padding(.trailing, 140)
+                        .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.12), value: model.search.showResults)
         }
         .animation(.easeOut(duration: 0.2), value: model.gone)
         .background(Color(nsColor: Palette.documentBackground))

@@ -235,3 +235,14 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 #follow[hidden] { display: none; }
 #follow svg { color: var(--secondary); }
 #follow.on svg { color: var(--accent); }
+
+/* Search hit: an accent band sweeps across the line, then a wavy underline draws under the keyword. */
+#flash { position: absolute; pointer-events: none; z-index: 5; opacity: 0; color: var(--accent); }
+#flash .band { position: absolute; inset: 0; clip-path: inset(0 100% 0 0); }
+#flash .fill { position: absolute; border-radius: 7px; background: var(--accent-soft); }
+#flash .wave { position: absolute; height: 5px; clip-path: inset(-4px 100% -4px 0); }
+#flash .wave svg { display: block; overflow: visible; }
+#flash.on { opacity: 1; transition: opacity 180ms ease-out; }
+#flash.on .band { clip-path: inset(0 0 0 0); transition: clip-path var(--band) cubic-bezier(0.2, 0.75, 0.3, 1); }
+#flash.on .wave { clip-path: inset(-4px 0 -4px 0); transition: clip-path var(--line) cubic-bezier(0.45, 0, 0.25, 1) var(--band); }
+#flash.out { opacity: 0; transition: opacity var(--fade) ease-in; }

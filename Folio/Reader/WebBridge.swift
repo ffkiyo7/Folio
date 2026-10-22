@@ -45,6 +45,28 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
     func setStale(_ stale: Bool) { call("Folio.setStale(p)", ["p": stale]) }
     func setAccent(_ hex: String) { call("Folio.setAccent(p)", ["p": hex]) }
 
+    func pick(_ index: Int) { call("Folio.pick(p)", ["p": index]) }
+    func clearSearch() { call("Folio.clearSearch()", [:]) }
+    func reveal(line: Int, query: String) { call("Folio.reveal(p)", ["p": ["line": line, "query": query]]) }
+
+    /// Runs after any render queued before it, so results always describe the current document.
+    func search(_ query: String) async -> (Int, [DocumentSearch.Item]) {
+        guard isReady,
+              let result = try? await view.callAsyncJavaScript("return Folio.search(q)", arguments: ["q": query], contentWorld: .page) as? [String: Any]
+        else { return (0, []) }
+        let raw = result["items"] as? [[String: Any]] ?? []
+        let items = raw.enumerated().map { i, item in
+            DocumentSearch.Item(
+                id: i,
+                section: item["section"] as? String ?? "",
+                before: item["before"] as? String ?? "",
+                match: item["match"] as? String ?? "",
+                after: item["after"] as? String ?? ""
+            )
+        }
+        return (result["count"] as? Int ?? items.count, items)
+    }
+
     func evaluate(_ expression: String) async -> Any? {
         guard isReady else { return nil }
         return try? await view.callAsyncJavaScript("return \(expression)", contentWorld: .page)

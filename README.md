@@ -151,5 +151,5 @@ Glass backgrounds, shadows and highlight colors are in each board's `renderVals(
 ## Development
 
 - Build and run: open `Folio.xcodeproj` in Xcode, or `xcodebuild -scheme Folio build`
-- Tests: `xcodebuild -scheme Folio test`. `FolioTests` is hosted in the app; besides unit tests for encoding detection, file kinds, relative times, the file watcher and folder listing, `ReaderEndToEndTests` opens real windows and checks the rendered page (Markdown features, sanitizing, reload keeping scroll, log tail, file states, links)
+- Tests: `xcodebuild -scheme Folio test`. `FolioTests` is hosted in the app; besides unit tests for encoding detection, file kinds, relative times, the file watcher and folder listing, `ReaderEndToEndTests` opens real windows and checks the rendered page (Markdown features, sanitizing, reload keeping scroll, log tail, file states, links), and `SearchEndToEndTests` covers ⌘F, ⌘P and folder search
 - Web dependencies: the bundle in `Folio/Web/vendor` is committed, so building needs no node. After changing a dependency in `tools/web/package.json`, run `npm install && npm run build` in `tools/web`

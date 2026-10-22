@@ -13,6 +13,14 @@ struct SidebarView: View {
     private static let minOutlineHeight: Double = 110
 
     var body: some View {
+        if let search = model.folderSearch {
+            FolderSearchView(search: search, onPick: model.pickFolderHit, onClose: model.closeFolderSearch)
+        } else {
+            split
+        }
+    }
+
+    private var split: some View {
         GeometryReader { geo in
             let hasOutline = !model.outline.isEmpty
             let filesHeight = clampedFilesHeight(total: geo.size.height)
