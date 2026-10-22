@@ -11,16 +11,18 @@ final class AppEndToEndTests: XCTestCase {
     private static let prefKeys = [
         Prefs.Key.restoreSession, Prefs.Key.autoReload, Prefs.Key.afterReload, Prefs.Key.reloadNotice,
         Prefs.Key.linkTarget, Prefs.Key.bodyFont, Prefs.Key.fontSize, Prefs.Key.lineWidth, Prefs.Key.windowOpacity,
-        Prefs.Key.documentAccent, AccentOption.storageKey, "AppleAccentColor"
+        Prefs.Key.documentAccent, AccentOption.storageKey
     ]
     private var savedPrefs: [String: Any] = [:]
 
     // The test host shares the app's defaults domain: each test starts from defaults and puts the
     // user's own settings back afterwards.
     override func setUp() async throws {
+        // Only the app's own domain: object(forKey:) would also see global values and copy them in.
+        let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier!) ?? [:]
         savedPrefs = [:]
         for key in Self.prefKeys {
-            if let value = UserDefaults.standard.object(forKey: key) { savedPrefs[key] = value }
+            if let value = own[key] { savedPrefs[key] = value }
             UserDefaults.standard.removeObject(forKey: key)
         }
     }
@@ -184,12 +186,12 @@ final class AppEndToEndTests: XCTestCase {
         model.updateDocumentAccent()
         await waitRendered(model, "\(accent) === '#007AFF'")
 
-        // AppKit-drawn controls follow the app's accent through its own AppleAccentColor default.
-        AccentOption.applyToAppKit()
-        XCTAssertEqual(UserDefaults.standard.integer(forKey: "AppleAccentColor"), 4)
-        set(AccentOption.storageKey, "system")
-        AccentOption.applyToAppKit()
-        XCTAssertNil(UserDefaults.standard.object(forKey: "AppleAccentColor"))
+        // The accent never reaches system UI (open panels, menus): launch removes the AppleAccentColor
+        // override an earlier build wrote, and changing the accent does not write it again.
+        AccentOption.removeSystemOverride()
+        set(AccentOption.storageKey, "purple")
+        model.updateDocumentAccent()
+        XCTAssertNil(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleAccentColor"])
     }
 
     func testWindowOpacity() async {

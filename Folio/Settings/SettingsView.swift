@@ -17,7 +17,6 @@ struct SettingsView: View {
         }
         .frame(width: 560)
         .tint(accent.color)
-        .onChange(of: accent) { AccentOption.applyToAppKit() }
     }
 }
 
@@ -170,7 +169,7 @@ private struct AppearanceSettings: View {
                     }
                 } label: {
                     Text("强调色")
-                    Text("按钮、开关、选中项等整个应用的界面")
+                    Text("Folio 自己的按钮、选中项和高亮；系统菜单和标签保持系统颜色")
                 }
                 Picker(selection: $documentAccent) {
                     Text("跟随强调色").tag("")

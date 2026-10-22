@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openedAtLaunch = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        AccentOption.applyToAppKit()
+        AccentOption.removeSystemOverride()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
