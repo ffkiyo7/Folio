@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 批注与属性</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div style="position: absolute; left: 140px; top: 50px; width: 1160px; height: 800px; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; background: {{c.docBg}}; backdrop-filter: blur(50px) saturate(170%); -webkit-backdrop-filter: blur(50px) saturate(170%); box-shadow: {{c.windowShadow}};">
+    <header style="height: 64px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 22px;">
+      <div style="display: flex; gap: 8px; padding-right: 8px;">
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57;"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E;"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840;"></span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 1px;">
+        <div style="font-size: 14px; font-weight: 600;">PLAN.md</div>
+        <div style="font-size: 11px; color: {{c.secondary}};">~/Developer/personal/Folio</div>
+      </div>
+      <div style="flex-grow: 1;"></div>
+      <button onClick="{{toggleNotes}}" aria-pressed="{{notesPressed}}" aria-label="显示批注" style="width: 36px; height: 32px; border: none; border-radius: 999px; background: {{notesBtnBg}}; box-shadow: {{c.glassShadow}}; color: {{c.text}}; display: flex; align-items: center; justify-content: center; cursor: default;">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z"></path><path d="M8 9h8M8 12.5h5"></path></svg>
+      </button>
+    </header>
+
+    <div style="flex-grow: 1; min-height: 0; display: flex;">
+      <article style="flex-grow: 1; min-width: 0; padding: 6px 0 0 96px; font-size: 15px; line-height: 1.85;">
+        <div style="max-width: 640px;">
+          <!-- Frontmatter: only the update date is shown; other fields stay in the source (⌘U). -->
+          <div aria-label="文档属性" style="font-size: 12px; line-height: 1.4; color: {{c.secondary}};">更新于 2026年10月22日</div>
+
+          <h1 style="margin: 26px 0 8px; font-size: 30px; line-height: 1.25; font-weight: 700;">实施计划</h1>
+          <p style="margin: 0 0 14px;">先把阅读窗口跑通：打开文件、渲染、监听改动。<mark style="background: {{hl.yellow}}; color: inherit; border-radius: 3px; padding: 1px 0;">冷启动必须控制在半秒以内</mark>，这是替换 Xcode 的全部理由。</p>
+          <h2 style="margin: 26px 0 8px; font-size: 20px; font-weight: 650;">第一阶段</h2>
+          <p style="margin: 0 0 14px;">注册 .md 和常见文本类型，渲染用 markdown-it，<mark style="background: {{hl.green}}; color: inherit; border-radius: 3px; padding: 1px 0; box-shadow: inset 0 -2px 0 {{hl.greenLine}};">代码块用 highlight.js 着色</mark><sup style="margin-left: 2px; font-size: 10px; font-weight: 700; color: {{hl.greenLine}};">1</sup>。</p>
+          <h2 style="margin: 26px 0 8px; font-size: 20px; font-weight: 650;">第二阶段</h2>
+          <p style="margin: 0; position: relative;">⌘P 快速跳转、文件夹内搜索，以及<span style="background: {{c.selectionText}}; border-radius: 2px;">文件时间线和并排对比</span>。</p>
+        </div>
+      </article>
+
+      <sc-if value="{{notesOn}}" hint-placeholder-val="{{ true }}">
+        <aside aria-label="批注" style="width: 300px; flex-shrink: 0; padding: 6px 24px 0 0; box-sizing: border-box; position: relative;">
+          <div style="position: absolute; left: 10px; top: 213px; width: 266px; padding: 12px 14px; border-radius: 16px; background: {{c.bubble}}; box-shadow: {{c.bubbleShadow}}; box-sizing: border-box;">
+            <span aria-hidden="true" style="position: absolute; left: -6px; top: 16px; width: 12px; height: 12px; background: {{c.bubble}}; transform: rotate(45deg); border-radius: 2px; box-shadow: {{c.tailShadow}};"></span>
+            <div style="position: relative; display: flex; align-items: center; gap: 6px; font-size: 11px; color: {{c.secondary}};">
+              <span style="font-weight: 700; color: {{hl.greenLine}};">1</span><span>今天 10:42</span>
+            </div>
+            <div style="position: relative; margin-top: 6px; font-size: 13px; line-height: 1.55;">highlight.js 体积偏大，冷启动前要测一下；不行就只在可见代码块上懒加载。</div>
+          </div>
+        </aside>
+      </sc-if>
+    </div>
+  </div>
+
+  <div role="toolbar" aria-label="批注" style="position: absolute; left: 400px; top: 387px; display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 6px; border-radius: 999px; background: {{c.popBg}}; box-shadow: {{c.popShadow}}; backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);">
+    <sc-for list="{{swatches}}" as="s" hint-placeholder-count="4">
+      <button aria-label="{{s.label}}" style="width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: default;">
+        <span style="width: 16px; height: 16px; border-radius: 50%; background: {{s.color}}; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.15);"></span>
+      </button>
+    </sc-for>
+    <span style="width: 0.5px; height: 20px; margin: 0 4px; background: {{c.sep}};"></span>
+    <button style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: none; border-radius: 999px; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 13px; cursor: default;">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z"></path></svg>
+      添加笔记
+    </button>
+    <button style="height: 28px; padding: 0 10px; border: none; border-radius: 999px; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 13px; cursor: default;">拷贝</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+// Highlights and notes live in Folio's own data folder, keyed by the file's path and content anchors.
+// The Markdown file itself is never touched.
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { notes: true };
+    this.toggleNotes = () => this.setState({ notes: !this.state.notes });
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,0.78)',
+      glassBtn: 'rgba(255,255,255,0.09)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      popBg: 'rgba(44,44,48,0.88)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.18), 0 0 0 0.5px rgba(0,0,0,0.6), 0 14px 40px rgba(0,0,0,0.5)',
+      card: 'rgba(255,255,255,0.06)', cardShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.1)',
+      bubble: '#2C2C2F', bubbleShadow: '0 0 0 0.5px rgba(255,255,255,0.12), 0 8px 24px rgba(0,0,0,0.4)', tailShadow: '-0.5px 0.5px 0 0 rgba(255,255,255,0.12)',
+      chip: 'rgba(255,255,255,0.1)', statusBg: 'rgba(10,132,255,0.22)', statusFg: '#64D2FF',
+      text: '#F5F5F7', secondary: '#A1A1A6', sep: 'rgba(255,255,255,0.15)', selectionText: 'rgba(10,132,255,0.45)',
+      on: 'rgba(255,255,255,0.22)'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,0.84)',
+      glassBtn: 'rgba(255,255,255,0.62)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      popBg: 'rgba(250,250,252,0.92)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.12), 0 14px 40px rgba(20,30,60,0.2)',
+      card: 'rgba(0,0,0,0.025)', cardShadow: 'inset 0 0 0 0.5px rgba(0,0,0,0.08)',
+      bubble: '#FFFFFF', bubbleShadow: '0 0 0 0.5px rgba(0,0,0,0.08), 0 8px 24px rgba(20,30,60,0.12)', tailShadow: '-0.5px 0.5px 0 0 rgba(0,0,0,0.08)',
+      chip: 'rgba(0,0,0,0.055)', statusBg: 'rgba(0,122,255,0.12)', statusFg: '#0066D6',
+      text: '#1D1D1F', secondary: '#6E6E73', sep: 'rgba(0,0,0,0.12)', selectionText: 'rgba(0,122,255,0.22)',
+      on: '#FFFFFF'
+    };
+    const hl = dark
+      ? { yellow: 'rgba(255,214,10,0.32)', green: 'rgba(48,209,88,0.26)', greenLine: '#30D158' }
+      : { yellow: 'rgba(255,214,10,0.42)', green: 'rgba(52,199,89,0.22)', greenLine: '#248A3D' };
+    return {
+      c, hl,
+      tags: ['folio', 'macOS', '阅读器'],
+      notesOn: this.state.notes, notesPressed: this.state.notes ? 'true' : 'false', toggleNotes: this.toggleNotes,
+      notesBtnBg: this.state.notes ? c.on : c.glassBtn,
+      swatches: [
+        { label: '黄色高亮', color: '#FFD60A' }, { label: '绿色高亮', color: '#34C759' },
+        { label: '蓝色高亮', color: '#64D2FF' }, { label: '粉色高亮', color: '#FF6FB5' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

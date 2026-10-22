@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 设置</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div style="position: absolute; left: 400px; top: 50px; width: 640px; height: 800px; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; background: {{c.winBg}}; backdrop-filter: blur(50px) saturate(160%); -webkit-backdrop-filter: blur(50px) saturate(160%); box-shadow: {{c.windowShadow}};">
+
+    <header style="flex-shrink: 0; position: relative; padding: 14px 0 10px;">
+      <div style="position: absolute; left: 18px; top: 18px; display: flex; gap: 8px;">
+        <button aria-label="关闭" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+        <button aria-label="最小化" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #FEBC2E; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+        <button aria-label="缩放" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: {{c.lightOff}}; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12);"></button>
+      </div>
+      <div style="text-align: center; font-size: 13px; font-weight: 600; line-height: 20px;">{{tabTitle}}</div>
+      <div role="tablist" aria-label="设置" style="margin-top: 8px; display: flex; justify-content: center; gap: 4px;">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+          <button role="tab" aria-selected="{{t.selected}}" onClick="{{t.pick}}" style="width: 72px; height: 52px; border: none; border-radius: 12px; background: {{t.bg}}; color: {{t.color}}; font-family: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0;">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{t.icon}}"></path></svg>
+            <span style="font-size: 11px; font-weight: 500;">{{t.label}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </header>
+
+    <div style="flex-grow: 1; min-height: 0; overflow-y: auto; padding: 8px 28px 28px;">
+
+      <sc-if value="{{onGeneral}}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 22px;">
+          <div>
+            <div style="padding: 0 16px 8px; font-size: 13px; font-weight: 600;">默认打开方式</div>
+            <div style="border-radius: 14px; background: {{c.group}}; box-shadow: {{c.groupShadow}};">
+              <sc-for list="{{fileTypes}}" as="t" hint-placeholder-count="3">
+                <sc-if value="{{t.sep}}" hint-placeholder-val="{{ false }}">
+                  <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+                </sc-if>
+                <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                  <div style="flex-grow: 1;">
+                    <div style="font-size: 13px;">{{t.label}}</div>
+                    <div style="font-size: 11px; color: {{c.secondary}}; margin-top: 2px;">{{t.exts}}</div>
+                  </div>
+                  <sc-if value="{{t.notDefault}}" hint-placeholder-val="{{ true }}">
+                    <button onClick="{{t.make}}" style="height: 26px; padding: 0 12px; border: none; border-radius: 999px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; color: {{c.text}}; font-family: inherit; font-size: 13px;">设为默认</button>
+                  </sc-if>
+                  <sc-if value="{{t.isDefault}}" hint-placeholder-val="{{ false }}">
+                    <span style="display: flex; align-items: center; gap: 5px; font-size: 13px; color: {{c.secondary}};">
+                      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="{{pickedAccent}}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                      Folio
+                    </span>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+
+          <div>
+            <div style="padding: 0 16px 8px; font-size: 13px; font-weight: 600;">快速打开</div>
+            <div style="border-radius: 14px; background: {{c.group}}; box-shadow: {{c.groupShadow}};">
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1;">
+                  <div style="font-size: 13px;">唤出最近的文件夹</div>
+                  <div style="font-size: 11px; color: {{c.secondary}}; margin-top: 2px;">在任何 app 里按下，弹出最近打开过的文件夹</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 12px; border-radius: 8px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; font-size: 13px; font-variant-numeric: tabular-nums;">⌥ Space</div>
+              </div>
+              <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1;">
+                  <div style="font-size: 13px;">命令行工具</div>
+                  <div style="font-size: 11px; color: {{c.secondary}}; margin-top: 2px; font-family: 'SF Mono', ui-monospace, Menlo, monospace;">folio .　folio README.md</div>
+                </div>
+                <button style="height: 26px; padding: 0 12px; border: none; border-radius: 999px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; color: {{c.text}}; font-family: inherit; font-size: 13px;">安装 folio 命令</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style="padding: 0 16px 8px; font-size: 13px; font-weight: 600;">阅读</div>
+            <div style="border-radius: 14px; background: {{c.group}}; box-shadow: {{c.groupShadow}};">
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1; font-size: 13px;">文件管理器</div>
+                <div style="display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px 0 12px; border-radius: 999px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; font-size: 13px;">QSpace Pro<svg aria-hidden="true" width="9" height="12" viewBox="0 0 9 12" fill="none" stroke="{{c.secondary}}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4.5L4.5 1.5l3 3M1.5 7.5l3 3 3-3"></path></svg></div>
+              </div>
+              <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1; font-size: 13px;">外部编辑器</div>
+                <div style="display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px 0 12px; border-radius: 999px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; font-size: 13px;">Visual Studio Code<svg aria-hidden="true" width="9" height="12" viewBox="0 0 9 12" fill="none" stroke="{{c.secondary}}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4.5L4.5 1.5l3 3M1.5 7.5l3 3 3-3"></path></svg></div>
+              </div>
+              <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1; font-size: 13px;">点按文档里的 .md 链接时</div>
+                <div style="display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px 0 12px; border-radius: 999px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; font-size: 13px;">在新窗口打开<svg aria-hidden="true" width="9" height="12" viewBox="0 0 9 12" fill="none" stroke="{{c.secondary}}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4.5L4.5 1.5l3 3M1.5 7.5l3 3 3-3"></path></svg></div>
+              </div>
+              <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1;">
+                  <div style="font-size: 13px;">启动时恢复上次的窗口</div>
+                  <div style="font-size: 11px; color: {{c.secondary}}; margin-top: 2px;">回到上次的文件夹、文件和滚动位置</div>
+                </div>
+                <button role="switch" aria-checked="{{tg.restore.on}}" aria-label="启动时恢复上次的窗口" onClick="{{tg.restore.flip}}" style="position: relative; width: 38px; height: 22px; flex-shrink: 0; padding: 0; border: none; border-radius: 999px; background: {{tg.restore.bg}}; transition: background 160ms;"><span style="position: absolute; top: 2px; left: {{tg.restore.x}}px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: left 160ms;"></span></button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style="padding: 0 16px 8px; font-size: 13px; font-weight: 600;">文件更新</div>
+            <div style="border-radius: 14px; background: {{c.group}}; box-shadow: {{c.groupShadow}};">
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1;">
+                  <div style="font-size: 13px;">文件改动时自动刷新</div>
+                  <div style="font-size: 11px; color: {{c.secondary}}; margin-top: 2px;">其他应用写入文件后立即重新渲染</div>
+                </div>
+                <button role="switch" aria-checked="{{tg.reload.on}}" aria-label="文件改动时自动刷新" onClick="{{tg.reload.flip}}" style="position: relative; width: 38px; height: 22px; flex-shrink: 0; padding: 0; border: none; border-radius: 999px; background: {{tg.reload.bg}}; transition: background 160ms;"><span style="position: absolute; top: 2px; left: {{tg.reload.x}}px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: left 160ms;"></span></button>
+              </div>
+              <sc-if value="{{tg.reload.isOn}}" hint-placeholder-val="{{ true }}">
+                <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+                <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                  <div style="flex-grow: 1; font-size: 13px;">刷新后</div>
+                  <div role="radiogroup" aria-label="刷新后" style="display: flex; padding: 2px; border-radius: 999px; background: {{c.segBg}};">
+                    <sc-for list="{{afterReload}}" as="o" hint-placeholder-count="3">
+                      <button role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="height: 22px; padding: 0 12px; border: none; border-radius: 999px; background: {{o.bg}}; box-shadow: {{o.shadow}}; color: {{c.text}}; font-family: inherit; font-size: 12px;">{{o.label}}</button>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+                <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                  <div style="flex-grow: 1; font-size: 13px;">刷新时显示提示</div>
+                  <button role="switch" aria-checked="{{tg.notice.on}}" aria-label="刷新时显示提示" onClick="{{tg.notice.flip}}" style="position: relative; width: 38px; height: 22px; flex-shrink: 0; padding: 0; border: none; border-radius: 999px; background: {{tg.notice.bg}}; transition: background 160ms;"><span style="position: absolute; top: 2px; left: {{tg.notice.x}}px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: left 160ms;"></span></button>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{onLook}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 22px;">
+          <div style="border-radius: 14px; background: {{c.group}}; box-shadow: {{c.groupShadow}};">
+            <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+              <div style="flex-grow: 1; font-size: 13px;">外观</div>
+              <div role="radiogroup" aria-label="外观" style="display: flex; padding: 2px; border-radius: 999px; background: {{c.segBg}};">
+                <sc-for list="{{themes}}" as="o" hint-placeholder-count="3">
+                  <button role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="height: 22px; padding: 0 12px; border: none; border-radius: 999px; background: {{o.bg}}; box-shadow: {{o.shadow}}; color: {{c.text}}; font-family: inherit; font-size: 12px;">{{o.label}}</button>
+                </sc-for>
+              </div>
+            </div>
+            <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+            <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+              <div style="flex-grow: 1; font-size: 13px;">强调色</div>
+              <div role="radiogroup" aria-label="强调色" style="display: flex; gap: 8px;">
+                <sc-for list="{{swatches}}" as="s" hint-placeholder-count="8">
+                  <button role="radio" aria-checked="{{s.selected}}" aria-label="{{s.label}}" onClick="{{s.pick}}" style="width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; background: {{s.fill}}; box-shadow: {{s.ring}};"></button>
+                </sc-for>
+              </div>
+            </div>
+            <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+            <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+              <div style="flex-grow: 1; font-size: 13px;">窗口透明度</div>
+              <input type="range" aria-label="窗口透明度" min="0" max="100" value="{{glass}}" onChange="{{onGlass}}" style="width: 180px; margin: 0; accent-color: {{pickedAccent}};">
+              <span style="width: 34px; text-align: right; font-size: 12px; color: {{c.secondary}}; font-variant-numeric: tabular-nums;">{{glass}}%</span>
+            </div>
+          </div>
+
+          <div>
+            <div style="padding: 0 16px 8px; font-size: 13px; font-weight: 600;">正文</div>
+            <div style="border-radius: 14px; background: {{c.group}}; box-shadow: {{c.groupShadow}};">
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1; font-size: 13px;">字体</div>
+                <div role="radiogroup" aria-label="字体" style="display: flex; padding: 2px; border-radius: 999px; background: {{c.segBg}};">
+                  <sc-for list="{{fonts}}" as="o" hint-placeholder-count="2">
+                    <button role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="height: 22px; padding: 0 12px; border: none; border-radius: 999px; background: {{o.bg}}; box-shadow: {{o.shadow}}; color: {{c.text}}; font-family: {{o.family}}; font-size: 12px;">{{o.label}}</button>
+                  </sc-for>
+                </div>
+              </div>
+              <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+              <div style="display: flex; align-items: center; gap: 10px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1; font-size: 13px;">字号</div>
+                <span aria-hidden="true" style="font-size: 11px; color: {{c.secondary}};">A</span>
+                <input type="range" aria-label="字号" min="13" max="20" step="1" value="{{size}}" onChange="{{onSize}}" style="width: 160px; margin: 0; accent-color: {{pickedAccent}};">
+                <span aria-hidden="true" style="font-size: 16px; color: {{c.secondary}};">A</span>
+              </div>
+              <div style="height: 0.5px; margin: 0 16px; background: {{c.sep}};"></div>
+              <div style="display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 30px;">
+                <div style="flex-grow: 1; font-size: 13px;">行宽</div>
+                <div role="radiogroup" aria-label="行宽" style="display: flex; padding: 2px; border-radius: 999px; background: {{c.segBg}};">
+                  <sc-for list="{{widths}}" as="o" hint-placeholder-count="3">
+                    <button role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="height: 22px; padding: 0 12px; border: none; border-radius: 999px; background: {{o.bg}}; box-shadow: {{o.shadow}}; color: {{c.text}}; font-family: inherit; font-size: 12px;">{{o.label}}</button>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="border-radius: 14px; overflow: hidden; background: {{c.previewBg}}; box-shadow: {{c.groupShadow}}; padding: 18px 22px;">
+            <div style="font-size: 11px; color: {{c.secondary}}; margin-bottom: 8px;">预览</div>
+            <div style="max-width: {{previewWidth}}px; font-family: {{bodyFamily}}; font-size: {{size}}px; line-height: 1.75;">
+              <div style="font-size: 1.4em; font-weight: 700; line-height: 1.3; margin-bottom: 6px;">文件监听</div>
+              通过 <code style="font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 0.86em; padding: 2px 6px; border-radius: 6px; background: {{c.codeBg}};">DispatchSource</code> 监听文件描述符，写入完成后重新渲染，并保持当前的<span style="text-decoration: underline; text-decoration-color: {{pickedAccent}}; text-underline-offset: 3px;">滚动位置</span>。
+            </div>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"isDefault":{"editor":"boolean","default":false,"section":"状态"},"tab":{"editor":"select","default":"general","options":["general","look"],"section":"状态"},"accent":{"editor":"color","default":"#34C759","options":["#007AFF","#AF52DE","#FF9500","#34C759"],"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+const ICONS = {
+  general: 'M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zM19.4 13.5l1.6 1.2-1.8 3.1-1.9-.7a7 7 0 0 1-2 1.2l-.3 2H11l-.3-2a7 7 0 0 1-2-1.2l-1.9.7-1.8-3.1 1.6-1.2a7 7 0 0 1 0-2.3L5 10l1.8-3.1 1.9.7a7 7 0 0 1 2-1.2L11 4.4h3.6l.3 2a7 7 0 0 1 2 1.2l1.9-.7L20.6 10l-1.6 1.2a7 7 0 0 1 0 2.3z',
+  look: 'M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8h2.1a3.8 3.8 0 0 0 3.8-3.8C20.5 7 16.7 3.5 12 3.5zM7.5 12.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM10 8.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM14.5 8.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z'
+};
+const SWATCHES = [
+  { label: '跟随系统', fill: 'conic-gradient(#FF3B30, #FF9500, #FFCC00, #34C759, #007AFF, #AF52DE, #FF3B30)', value: '#007AFF' },
+  { label: '蓝色', fill: '#007AFF' }, { label: '紫色', fill: '#AF52DE' }, { label: '粉色', fill: '#FF2D55' },
+  { label: '红色', fill: '#FF3B30' }, { label: '橙色', fill: '#FF9500' }, { label: '绿色', fill: '#34C759' }, { label: '石墨色', fill: '#8E8E93' }
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      tab: null, madeDefault: [false, false, false],
+      restore: true, reload: true, notice: true, after: 0,
+      theme: 0, swatch: null, glass: 100, font: 0, size: 15, width: 1
+    };
+    this.onGlass = (e) => this.setState({ glass: Number(e.target.value) });
+    this.onSize = (e) => this.setState({ size: Number(e.target.value) });
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const accent = this.props.accent ?? '#34C759';
+    const st = this.state;
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      winBg: 'rgba(36,36,40,0.78)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      group: 'rgba(255,255,255,0.06)', groupShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.08)',
+      previewBg: 'rgba(0,0,0,0.18)',
+      ctrl: 'rgba(255,255,255,0.12)', ctrlShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.15), 0 0 0 0.5px rgba(0,0,0,0.4)',
+      segBg: 'rgba(255,255,255,0.08)', segSel: 'rgba(255,255,255,0.2)', segShadow: '0 1px 2px rgba(0,0,0,0.3)',
+      toggleOff: 'rgba(255,255,255,0.18)', tabSel: 'rgba(255,255,255,0.1)',
+      text: '#F5F5F7', secondary: '#A1A1A6', sep: 'rgba(255,255,255,0.1)', lightOff: 'rgba(255,255,255,0.2)',
+      codeBg: 'rgba(255,255,255,0.08)'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      winBg: 'rgba(246,246,248,0.82)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      group: 'rgba(255,255,255,0.7)', groupShadow: 'inset 0 0 0 0.5px rgba(0,0,0,0.06)',
+      previewBg: '#FFFFFF',
+      ctrl: '#FFFFFF', ctrlShadow: '0 0 0 0.5px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.06)',
+      segBg: 'rgba(0,0,0,0.06)', segSel: '#FFFFFF', segShadow: '0 0 0 0.5px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.12)',
+      toggleOff: 'rgba(0,0,0,0.12)', tabSel: 'rgba(0,0,0,0.06)',
+      text: '#1D1D1F', secondary: '#6E6E73', sep: 'rgba(0,0,0,0.08)', lightOff: 'rgba(0,0,0,0.12)',
+      codeBg: 'rgba(0,0,0,0.05)'
+    };
+    const pickedAccent = st.swatch === null ? accent : (SWATCHES[st.swatch].value || SWATCHES[st.swatch].fill);
+    const tab = st.tab || this.props.tab || 'general';
+    const seg = (labels, key, extra) => labels.map((label, i) => ({
+      label, selected: i === st[key] ? 'true' : 'false',
+      bg: i === st[key] ? c.segSel : 'transparent',
+      shadow: i === st[key] ? c.segShadow : 'none',
+      pick: () => this.setState({ [key]: i }),
+      ...(extra ? extra(i) : {})
+    }));
+    const toggle = (key) => ({
+      on: st[key] ? 'true' : 'false', isOn: st[key],
+      bg: st[key] ? pickedAccent : c.toggleOff, x: st[key] ? 18 : 2,
+      flip: () => this.setState({ [key]: !st[key] })
+    });
+    const SANS = "-apple-system, 'PingFang SC', sans-serif";
+    const SERIF = "'New York', 'Songti SC', Georgia, serif";
+    const fileTypes = [
+      ['Markdown', '.md  .markdown'],
+      ['纯文本与日志', '.txt  .log  .csv，以及没有扩展名的文本文件'],
+      ['代码与配置', '.json  .yaml  .toml  .swift  .py  .js  .sh 等']
+    ].map(([label, exts], i) => {
+      const on = (i === 0 && !!this.props.isDefault) || st.madeDefault[i];
+      return {
+        label, exts, sep: i > 0, isDefault: on, notDefault: !on,
+        make: () => this.setState({ madeDefault: st.madeDefault.map((v, j) => (j === i ? true : v)) })
+      };
+    });
+    return {
+      c, accent, pickedAccent,
+      tabTitle: tab === 'general' ? '通用' : '外观',
+      onGeneral: tab === 'general', onLook: tab === 'look',
+      tabs: [['general', '通用'], ['look', '外观']].map(([id, label]) => ({
+        label, icon: ICONS[id], selected: tab === id ? 'true' : 'false',
+        bg: tab === id ? c.tabSel : 'transparent', color: tab === id ? pickedAccent : c.secondary,
+        pick: () => this.setState({ tab: id })
+      })),
+      fileTypes,
+      tg: { restore: toggle('restore'), reload: toggle('reload'), notice: toggle('notice') },
+      afterReload: seg(['保持位置', '跳到改动处', '跟随到末尾'], 'after'),
+      themes: seg(['跟随系统', '浅色', '深色'], 'theme'),
+      fonts: seg(['无衬线', '衬线'], 'font', (i) => ({ family: i ? SERIF : 'inherit' })),
+      widths: seg(['窄', '适中', '宽'], 'width'),
+      swatches: SWATCHES.map((s, i) => {
+        const on = st.swatch === null ? s.fill === accent : st.swatch === i;
+        return {
+          label: s.label, fill: s.fill, selected: on ? 'true' : 'false',
+          ring: on ? '0 0 0 2px ' + (dark ? '#2A2A2E' : '#FFFFFF') + ', 0 0 0 3.5px ' + (s.value || s.fill) : 'inset 0 0 0 0.5px rgba(0,0,0,0.15)',
+          pick: () => this.setState({ swatch: i })
+        };
+      }),
+      glass: st.glass, onGlass: this.onGlass,
+      size: st.size, onSize: this.onSize,
+      bodyFamily: st.font ? SERIF : SANS,
+      previewWidth: [380, 470, 560][st.width]
+    };
+  }
+}
+</script>
+</body>
+</html>

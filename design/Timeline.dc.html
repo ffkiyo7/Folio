@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 文件时间线</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div style="position: absolute; left: 80px; top: 60px; width: 1280px; height: 780px; border-radius: 26px; overflow: hidden; display: flex; background: {{c.docBg}}; backdrop-filter: blur(50px) saturate(170%); -webkit-backdrop-filter: blur(50px) saturate(170%); box-shadow: {{c.windowShadow}};">
+
+    <main style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column;">
+      <header style="height: 64px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 22px;">
+        <div style="display: flex; gap: 8px; padding-right: 8px;">
+          <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57;"></span>
+          <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E;"></span>
+          <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840;"></span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+          <div style="font-size: 14px; font-weight: 600;">README.md</div>
+          <div style="font-size: 11px; color: {{c.secondary}}; white-space: nowrap;">{{compareLabel}}</div>
+        </div>
+        <div style="flex-grow: 1;"></div>
+        <div style="display: flex; align-items: center; gap: 12px; font-size: 12px; font-variant-numeric: tabular-nums;">
+          <span style="color: {{c.addFg}}; font-weight: 600;">+{{stats.add}}</span>
+          <span style="color: {{c.delFg}}; font-weight: 600;">−{{stats.del}}</span>
+        </div>
+        <div role="tablist" aria-label="差异显示方式" style="display: flex; padding: 2px; border-radius: 999px; background: {{c.seg}};">
+          <button role="tab" aria-selected="true" style="height: 26px; padding: 0 12px; border: none; border-radius: 999px; background: {{c.segOn}}; box-shadow: {{c.segShadow}}; color: {{c.text}}; font-family: inherit; font-size: 12px; cursor: default;">合并</button>
+          <button role="tab" aria-selected="false" style="height: 26px; padding: 0 12px; border: none; border-radius: 999px; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 12px; cursor: default;">并排</button>
+        </div>
+      </header>
+
+      <div role="table" aria-label="与当前版本的差异" style="flex-grow: 1; min-height: 0; overflow: hidden; margin: 0 14px 14px; border-radius: 14px; background: {{c.codeBg}}; padding: 8px 0; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 12.5px;">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="14">
+          <div role="row" style="display: flex; min-height: 24px; line-height: 24px; background: {{r.bg}};">
+            <span style="flex-shrink: 0; width: 44px; padding-right: 8px; box-sizing: border-box; text-align: right; color: {{c.lineNo}};">{{r.old}}</span>
+            <span style="flex-shrink: 0; width: 44px; padding-right: 8px; box-sizing: border-box; text-align: right; color: {{c.lineNo}};">{{r.now}}</span>
+            <span style="flex-shrink: 0; width: 22px; text-align: center; color: {{r.signColor}}; font-weight: 700;">{{r.sign}}</span>
+            <span style="flex-grow: 1; min-width: 0; padding-right: 16px; white-space: pre-wrap; color: {{r.color}};">{{r.text}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </main>
+
+    <aside aria-label="时间线" style="margin: 8px 8px 8px 0; width: 300px; flex-shrink: 0; border-radius: 18px; display: flex; flex-direction: column; background: {{c.sideBg}}; box-shadow: {{c.glassShadow}};">
+      <div style="display: flex; align-items: center; height: 52px; padding: 0 16px;">
+        <div style="flex-grow: 1; font-size: 13px; font-weight: 600;">时间线</div>
+        <span style="height: 20px; padding: 0 8px; border-radius: 999px; display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; background: {{c.chip}}; color: {{c.secondary}};">
+          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="{{sourceIcon}}"></path></svg>
+          {{sourceLabel}}
+        </span>
+      </div>
+      <div role="listbox" aria-label="历史版本" style="flex-grow: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px;">
+        <sc-for list="{{versions}}" as="v" hint-placeholder-count="6">
+          <div role="option" aria-selected="{{v.selected}}" onClick="{{v.pick}}" style="position: relative; display: flex; gap: 12px; padding: 9px 10px; border-radius: 10px; background: {{v.bg}}; cursor: default;">
+            <div style="position: relative; width: 10px; flex-shrink: 0; display: flex; justify-content: center;">
+              <span style="position: absolute; top: {{v.lineTop}}; bottom: {{v.lineBottom}}; width: 1.5px; background: {{c.rail}};"></span>
+              <span style="position: relative; margin-top: 4px; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; background: {{v.dot}}; box-shadow: 0 0 0 2px {{v.dotRing}};"></span>
+            </div>
+            <div style="flex-grow: 1; min-width: 0;">
+              <div style="font-size: 13px; font-weight: {{v.weight}}; line-height: 1.35;">{{v.title}}</div>
+              <div style="margin-top: 3px; display: flex; gap: 8px; font-size: 11px; color: {{c.secondary}};">
+                <span style="font-family: 'SF Mono', ui-monospace, Menlo, monospace;">{{v.id}}</span><span>{{v.time}}</span>
+              </div>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"accent":{"editor":"color","default":"#34C759","options":["#007AFF","#AF52DE","#FF9500","#34C759"],"section":"外观"},"noGit":{"editor":"boolean","default":false,"section":"内容"},"$preview":{"width":1440,"height":900}}'>
+// History comes from git when the file is tracked, otherwise from Folio's own local snapshots
+// (taken whenever it sees the file change; stored next to its other data, never in the folder).
+const GIT = [
+  { id: '未提交', title: '未提交的修改', time: '刚刚', current: true },
+  { id: 'a1f3c2e', title: '加入文件夹搜索和 ⌘P 跳转', time: '2 小时前' },
+  { id: '7be0d14', title: '安装步骤改为从 Archive 导出', time: '昨天' },
+  { id: '3c9a8f1', title: '补充文件监听的说明', time: '周二' },
+  { id: 'e52b7a0', title: '初始化 README', time: '10月12日' }
+];
+const SNAP = [
+  { id: '14:32', title: '当前', time: '刚刚', current: true },
+  { id: '11:05', title: '本地快照', time: '今天 11:05 · +6 −2' },
+  { id: '09:40', title: '本地快照', time: '今天 09:40 · +1 −1' },
+  { id: '昨天', title: '本地快照', time: '昨天 18:22 · +14' },
+  { id: '周二', title: '本地快照', time: '周二 10:11 · +3 −5' }
+];
+// Unified diff of the selected version against the current file: [kind, oldNo, newNo, text].
+const DIFF = [
+  ['same', 1, 1, '# Folio'],
+  ['same', 2, 2, ''],
+  ['del', 3, '', '一个 macOS Markdown 阅读器。'],
+  ['add', '', 3, '一个只做一件事的 macOS Markdown 阅读器：双击文件，立即打开。'],
+  ['same', 4, 4, ''],
+  ['same', 5, 5, '## 安装'],
+  ['same', 6, 6, ''],
+  ['del', 7, '', '用 Xcode 打开 Folio.xcodeproj，按 ⌘R 运行。'],
+  ['add', '', 7, '克隆仓库，用 Xcode 打开 Folio.xcodeproj。'],
+  ['add', '', 8, '选择 Product › Archive，导出到「应用程序」文件夹。'],
+  ['same', 8, 9, ''],
+  ['same', 9, 10, '## 文件监听'],
+  ['same', 10, 11, ''],
+  ['same', 11, 12, '通过 DispatchSource 监听文件描述符，写入完成后重新渲染。'],
+  ['same', 12, 13, ''],
+  ['add', '', 14, '## 查找'],
+  ['add', '', 15, ''],
+  ['add', '', 16, '⌘P 跳转到文件或标题，⇧⌘F 在整个文件夹中搜索。'],
+  ['add', '', 17, ''],
+  ['same', 13, 18, '## 快捷键']
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 1 };
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const accent = this.props.accent ?? '#34C759';
+    const git = !this.props.noGit;
+    const hexA = (hex, al) => {
+      const h = String(hex).replace('#', '');
+      const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6);
+      const n = parseInt(f, 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + al + ')';
+    };
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,0.76)', sideBg: 'rgba(60,60,64,0.45)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      text: '#F5F5F7', secondary: '#A1A1A6', codeBg: 'rgba(255,255,255,0.04)', lineNo: 'rgba(245,245,247,0.32)',
+      seg: 'rgba(255,255,255,0.08)', segOn: 'rgba(255,255,255,0.2)', segShadow: '0 1px 2px rgba(0,0,0,0.3)',
+      chip: 'rgba(255,255,255,0.08)', rail: 'rgba(255,255,255,0.14)', selection: 'rgba(255,255,255,0.1)',
+      addBg: 'rgba(48,209,88,0.16)', addFg: '#30D158', delBg: 'rgba(255,69,58,0.16)', delFg: '#FF6961', dotOff: '#636366'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,0.82)', sideBg: 'rgba(244,244,247,0.6)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      text: '#1D1D1F', secondary: '#6E6E73', codeBg: 'rgba(0,0,0,0.025)', lineNo: 'rgba(29,29,31,0.3)',
+      seg: 'rgba(0,0,0,0.06)', segOn: '#FFFFFF', segShadow: '0 0 0 0.5px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.1)',
+      chip: 'rgba(0,0,0,0.05)', rail: 'rgba(0,0,0,0.1)', selection: 'rgba(0,0,0,0.065)',
+      addBg: 'rgba(52,199,89,0.13)', addFg: '#248A3D', delBg: 'rgba(255,59,48,0.11)', delFg: '#D70015', dotOff: '#C7C7CC'
+    };
+    const list = git ? GIT : SNAP;
+    const sel = this.state.sel;
+    const picked = list[sel];
+    const stats = { add: DIFF.filter((d) => d[0] === 'add').length, del: DIFF.filter((d) => d[0] === 'del').length };
+    return {
+      c, accent, stats,
+      compareLabel: git ? picked.id + ' · ' + picked.time + ' → 当前' : picked.time.split(' · ')[0] + ' 的快照 → 当前',
+      sourceLabel: git ? 'Git' : '本地快照',
+      sourceIcon: git ? 'M6 4v10M6 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 10c0 4-6 3-12 4' : 'M12 6v6l4 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+      rows: DIFF.map(([k, o, n, t]) => ({
+        old: String(o), now: String(n), text: t || ' ',
+        sign: k === 'add' ? '+' : k === 'del' ? '−' : '',
+        bg: k === 'add' ? c.addBg : k === 'del' ? c.delBg : 'transparent',
+        signColor: k === 'add' ? c.addFg : c.delFg,
+        color: c.text
+      })),
+      versions: list.map((v, i) => ({
+        ...v,
+        selected: i === sel ? 'true' : 'false',
+        bg: i === sel ? hexA(accent, dark ? 0.3 : 0.15) : 'transparent',
+        weight: v.current ? 600 : 400,
+        dot: v.current ? accent : i === sel ? accent : c.dotOff,
+        dotRing: i === sel ? hexA(accent, 0.3) : 'transparent',
+        lineTop: i === 0 ? '13px' : '0', lineBottom: i === list.length - 1 ? 'calc(100% - 13px)' : '0',
+        id: v.current ? '' : v.id,
+        // The current version is what everything is compared against, so it is not pickable.
+        pick: () => { if (!v.current) this.setState({ sel: i }); }
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

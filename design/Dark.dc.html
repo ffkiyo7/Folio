@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 阅读窗口（深色）</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px;">
+  <dc-import name="Main" dark="{{yes}}" glass="{{glass}}" show-sidebar="{{showSidebar}}" accent="{{accent}}" hint-size="1440px,900px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;glass&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:60,&quot;min&quot;:0,&quot;max&quot;:100,&quot;step&quot;:1,&quot;unit&quot;:&quot;%&quot;,&quot;section&quot;:&quot;外观&quot;},&quot;showSidebar&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;section&quot;:&quot;布局&quot;},&quot;accent&quot;:{&quot;editor&quot;:&quot;color&quot;,&quot;default&quot;:&quot;#FF9F0A&quot;,&quot;options&quot;:[&quot;#0A84FF&quot;,&quot;#BF5AF2&quot;,&quot;#FF9F0A&quot;,&quot;#30D158&quot;],&quot;section&quot;:&quot;外观&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      yes: true,
+      glass: this.props.glass ?? 45,
+      showSidebar: this.props.showSidebar ?? true,
+      accent: this.props.accent ?? '#0A84FF'
+    };
+  }
+}
+</script>
+</body>
+</html>

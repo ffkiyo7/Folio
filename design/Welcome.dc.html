@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 欢迎窗口</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div style="position: absolute; left: 330px; top: 200px; width: 780px; height: 500px; border-radius: 26px; overflow: hidden; display: flex; background: {{c.docBg}}; backdrop-filter: {{c.filter}}; -webkit-backdrop-filter: {{c.filter}}; box-shadow: {{c.windowShadow}};">
+
+    <section aria-label="Folio" style="width: 360px; flex-shrink: 0; position: relative; display: flex; flex-direction: column; align-items: center;">
+      <div style="position: absolute; left: 18px; top: 18px; display: flex; gap: 8px;">
+        <button aria-label="关闭" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+        <button aria-label="最小化" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: {{c.lightOff}}; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12);"></button>
+        <button aria-label="缩放" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: {{c.lightOff}}; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12);"></button>
+      </div>
+
+      <div aria-hidden="true" style="margin-top: 92px; width: 104px; height: 104px; border-radius: 24px; position: relative; background: linear-gradient(160deg, {{iconTop}} 0%, {{accent}} 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 0 0 0.5px rgba(0,0,0,0.12), 0 10px 26px {{iconGlow}};">
+        <div style="position: absolute; left: 28px; top: 20px; width: 48px; height: 62px; border-radius: 6px 14px 6px 6px; background: rgba(255,255,255,0.96); box-shadow: 0 2px 6px rgba(0,0,0,0.12);">
+          <div style="position: absolute; left: 9px; top: 15px; width: 22px; height: 3px; border-radius: 2px; background: {{accent}};"></div>
+          <div style="position: absolute; left: 9px; top: 25px; width: 30px; height: 2.5px; border-radius: 2px; background: rgba(0,0,0,0.18);"></div>
+          <div style="position: absolute; left: 9px; top: 32px; width: 26px; height: 2.5px; border-radius: 2px; background: rgba(0,0,0,0.18);"></div>
+          <div style="position: absolute; left: 9px; top: 39px; width: 30px; height: 2.5px; border-radius: 2px; background: rgba(0,0,0,0.18);"></div>
+          <div style="position: absolute; left: 9px; top: 46px; width: 18px; height: 2.5px; border-radius: 2px; background: rgba(0,0,0,0.18);"></div>
+        </div>
+      </div>
+      <h1 style="margin: 22px 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em;">Folio</h1>
+      <div style="font-size: 12px; color: {{c.secondary}};">版本 1.0</div>
+
+      <div style="margin-top: 34px; width: 248px; display: flex; flex-direction: column; gap: 8px;">
+        <button style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border: none; border-radius: 12px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; color: {{c.text}}; font-family: inherit; font-size: 13px; font-weight: 500; text-align: left;">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"></path></svg>
+          打开文件…
+        </button>
+        <sc-if value="{{notDefault}}" hint-placeholder-val="{{ true }}">
+          <button onClick="{{makeDefault}}" style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border: none; border-radius: 12px; background: {{accentSoft}}; color: {{accentText}}; font-family: inherit; font-size: 13px; font-weight: 500; text-align: left;">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.4 5 5.4.6-4 3.7 1.1 5.3L12 15.4l-4.9 2.7 1.1-5.3-4-3.7 5.4-.6z"></path></svg>
+            设为默认打开方式
+          </button>
+        </sc-if>
+        <sc-if value="{{isDefault}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; font-size: 12px; color: {{c.secondary}};">
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="{{accent}}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+            已是默认打开方式
+          </div>
+        </sc-if>
+      </div>
+    </section>
+
+    <aside aria-label="最近打开" style="margin: 8px 8px 8px 0; flex-grow: 1; min-width: 0; border-radius: 18px; display: flex; flex-direction: column; background: {{c.sideBg}}; backdrop-filter: {{c.filter}}; -webkit-backdrop-filter: {{c.filter}}; box-shadow: {{c.glassShadow}};">
+      <div style="padding: 20px 18px 8px; font-size: 11px; font-weight: 600; color: {{c.secondary}};">最近打开</div>
+      <div role="listbox" aria-label="最近打开的文件" style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px;">
+        <sc-for list="{{recents}}" as="r" hint-placeholder-count="6">
+          <button role="option" aria-selected="{{r.selected}}" onMouseEnter="{{r.hover}}" style="display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 8px 10px; border: none; border-radius: 10px; background: {{r.bg}}; color: {{c.text}}; font-family: inherit; text-align: left; cursor: default;">
+            <svg aria-hidden="true" width="26" height="30" viewBox="0 0 26 30" fill="none" style="flex-shrink: 0;"><path d="M3.5 3.5A2.5 2.5 0 0 1 6 1h10l6.5 6.5v19A2.5 2.5 0 0 1 20 29H6a2.5 2.5 0 0 1-2.5-2.5z" fill="{{c.fileFill}}" stroke="{{c.fileStroke}}" stroke-width="0.8"></path><path d="M16 1v4a2.5 2.5 0 0 0 2.5 2.5h4" stroke="{{c.fileStroke}}" stroke-width="0.8"></path><text x="13" y="22" text-anchor="middle" font-size="{{r.extSize}}" font-weight="700" fill="{{c.secondary}}" font-family="-apple-system, sans-serif">{{r.ext}}</text></svg>
+            <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;">
+              <span style="font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{r.name}}</span>
+              <span style="font-size: 11px; color: {{c.secondary}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{r.path}}</span>
+            </span>
+            <span style="flex-shrink: 0; font-size: 11px; color: {{c.secondary}};">{{r.time}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"isDefault":{"editor":"boolean","default":false,"section":"状态"},"accent":{"editor":"color","default":"#34C759","options":["#007AFF","#AF52DE","#FF9500","#34C759"],"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+const RECENTS = [
+  { name: 'README.md', path: '~/Developer/personal/Folio', time: '刚刚' },
+  { name: 'PLAN.md', path: '~/Developer/personal/Folio/docs', time: '10 分钟前' },
+  { name: 'CLAUDE.md', path: '~/Developer/cc-scratch', time: '昨天' },
+  { name: 'build.log', path: '~/Library/Logs/Folio', time: '周一' },
+  { name: 'config.json', path: '~/Developer/personal/Folio', time: '10月15日' },
+  { name: '读书笔记.txt', path: '~/Downloads', time: '10月12日' }
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 0, madeDefault: false };
+    this.makeDefault = () => this.setState({ madeDefault: true });
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const accent = this.props.accent ?? '#34C759';
+    const hexA = (hex, al) => {
+      const h = String(hex).replace('#', '');
+      const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6);
+      const n = parseInt(f, 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + al + ')';
+    };
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,0.62)', sideBg: 'rgba(52,52,56,0.4)', filter: 'blur(50px) saturate(150%)',
+      glassBtn: 'rgba(255,255,255,0.09)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      text: '#F5F5F7', secondary: '#A1A1A6', selection: 'rgba(255,255,255,0.1)', lightOff: 'rgba(255,255,255,0.2)',
+      fileFill: 'rgba(255,255,255,0.1)', fileStroke: 'rgba(255,255,255,0.28)'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,0.62)', sideBg: 'rgba(244,244,247,0.45)', filter: 'blur(50px) saturate(180%)',
+      glassBtn: 'rgba(255,255,255,0.62)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      text: '#1D1D1F', secondary: '#6E6E73', selection: 'rgba(0,0,0,0.065)', lightOff: 'rgba(0,0,0,0.12)',
+      fileFill: '#FFFFFF', fileStroke: 'rgba(0,0,0,0.22)'
+    };
+    const isDefault = !!this.props.isDefault || this.state.madeDefault;
+    return {
+      c, accent,
+      iconTop: hexA(accent, 0.55),
+      iconGlow: hexA(accent, 0.35),
+      accentSoft: hexA(accent, dark ? 0.24 : 0.14),
+      accentText: dark ? '#FFFFFF' : c.text,
+      isDefault, notDefault: !isDefault, makeDefault: this.makeDefault,
+      recents: RECENTS.map((r, i) => ({
+        ...r,
+        ext: r.name.split('.').pop().toUpperCase(),
+        extSize: r.name.split('.').pop().length > 3 ? 5 : 6.5,
+        selected: i === this.state.sel ? 'true' : 'false',
+        bg: i === this.state.sel ? c.selection : 'transparent',
+        hover: () => { if (this.state.sel !== i) this.setState({ sel: i }); }
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

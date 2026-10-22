@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 其他文本文件</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased; display: flex; align-items: center; justify-content: center; gap: 32px;">
+
+  <sc-for list="{{wins}}" as="w" hint-placeholder-count="3">
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="padding: 0 6px;">
+        <div style="font-size: 13px; font-weight: 600; color: {{c.caption}};">{{w.caption}}</div>
+        <div style="margin-top: 3px; width: 410px; font-size: 12px; line-height: 1.5; color: {{c.captionSoft}};">{{w.note}}</div>
+      </div>
+      <div style="width: 430px; height: 620px; border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; position: relative; background: {{c.docBg}}; backdrop-filter: blur(50px) saturate(170%); -webkit-backdrop-filter: blur(50px) saturate(170%); box-shadow: {{c.windowShadow}};">
+        <header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 18px;">
+          <div style="display: flex; gap: 8px; padding-right: 6px;">
+            <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></span>
+            <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></span>
+            <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+            <div style="font-size: 13px; font-weight: 600; white-space: nowrap;">{{w.file}}</div>
+            <div style="font-size: 11px; color: {{c.secondary}}; white-space: nowrap;">{{w.sub}}</div>
+          </div>
+          <div style="flex-grow: 1;"></div>
+          <div style="display: flex; border-radius: 999px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}};">
+            <span style="width: 36px; height: 32px; display: flex; align-items: center; justify-content: center;"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path></svg></span>
+            <span style="width: 36px; height: 32px; display: flex; align-items: center; justify-content: center;"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5"></path><path d="M17.6 3.9a1.9 1.9 0 0 1 2.7 2.7L12.5 14.4l-3.5.9.9-3.5z"></path></svg></span>
+          </div>
+        </header>
+
+        <sc-if value="{{w.isCode}}" hint-placeholder-val="{{ true }}">
+          <div style="flex-grow: 1; min-height: 0; overflow: hidden; display: flex; padding: 8px 0 0; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.7;">
+            <div aria-hidden="true" style="flex-shrink: 0; width: 44px; padding-right: 12px; box-sizing: border-box; text-align: right; color: {{c.gutter}}; user-select: none;">
+              <sc-for list="{{codeLines}}" as="l" hint-placeholder-count="18"><div>{{l.n}}</div></sc-for>
+            </div>
+            <pre style="margin: 0; white-space: pre; overflow: hidden;"><sc-for list="{{codeLines}}" as="l" hint-placeholder-count="18"><div><span style="color: {{c.punct}};">{{l.indent}}</span><span style="color: {{c.key}};">{{l.key}}</span><span style="color: {{c.punct}};">{{l.colon}}</span><span style="color: {{l.valColor}};">{{l.val}}</span><span style="color: {{c.punct}};">{{l.tail}}</span></div></sc-for></pre>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{w.isLog}}" hint-placeholder-val="{{ false }}">
+          <div style="flex-grow: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 0 64px; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 11.5px; line-height: 1.75;">
+            <sc-for list="{{logLines}}" as="l" hint-placeholder-count="18">
+              <div style="display: flex; gap: 10px; padding: 0 18px; white-space: nowrap; background: {{l.bg}};">
+                <span style="color: {{c.gutter}};">{{l.t}}</span>
+                <span style="width: 38px; flex-shrink: 0; font-weight: 600; color: {{l.levelColor}};">{{l.level}}</span>
+                <span style="overflow: hidden; text-overflow: ellipsis;">{{l.msg}}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div role="status" style="position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 500; background: {{c.pill}}; box-shadow: {{c.pillShadow}}; backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="{{accent}}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M6 12l6 6 6-6"></path><path d="M5 21h14"></path></svg>
+            跟随末尾
+          </div>
+        </sc-if>
+
+        <sc-if value="{{w.isText}}" hint-placeholder-val="{{ false }}">
+          <div style="flex-grow: 1; min-height: 0; overflow: hidden; padding: 10px 30px 0; font-size: 14px; line-height: 1.85; white-space: pre-wrap;">{{plainText}}</div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"accent":{"editor":"color","default":"#34C759","options":["#007AFF","#AF52DE","#FF9500","#34C759"],"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+const WINS = [
+  { kind: 'code', caption: '代码与配置', note: '.json .yaml .swift .py 等按语言高亮，带行号，不自动换行。Markdown 也可以用 ⌘U 切到这种源码视图。', file: 'config.json', sub: '~/Developer/personal/Folio · JSON' },
+  { kind: 'log', caption: '日志', note: '.log 打开时停在末尾。新写入的行短暂高亮；往上翻就暂停跟随，点右下角回到末尾。', file: 'build.log', sub: '~/Library/Logs/Folio · 2.4 MB' },
+  { kind: 'text', caption: '纯文本', note: '.txt 和没有扩展名的文件用正文字体自动换行。自动识别 GBK / GB18030 等编码，标在路径后面。', file: '读书笔记.txt', sub: '~/Downloads · GB18030' }
+];
+// [indent, key, value, tail, kind]; kind picks the value color.
+const JSON_LINES = [
+  ['', '', '{', '', 'p'],
+  ['  ', '"name"', '"Folio"', ',', 's'],
+  ['  ', '"version"', '"1.0.0"', ',', 's'],
+  ['  ', '"window"', '{', '', 'p'],
+  ['    ', '"width"', '1200', ',', 'n'],
+  ['    ', '"height"', '780', ',', 'n'],
+  ['    ', '"glass"', '0.6', ',', 'n'],
+  ['    ', '"restoreScroll"', 'true', '', 'b'],
+  ['  ', '', '}', ',', 'p'],
+  ['  ', '"reload"', '{', '', 'p'],
+  ['    ', '"enabled"', 'true', ',', 'b'],
+  ['    ', '"debounceMs"', '80', ',', 'n'],
+  ['    ', '"after"', '"keep-position"', '', 's'],
+  ['  ', '', '}', ',', 'p'],
+  ['  ', '"editor"', '"com.microsoft.VSCode"', ',', 's'],
+  ['  ', '"fileManager"', '"QSpace Pro"', ',', 's'],
+  ['  ', '"recent"', 'null', '', 'b'],
+  ['', '', '}', '', 'p']
+];
+const LOG_LINES = [
+  ['14:31:52', 'INFO', 'Build started: Folio (Debug)'],
+  ['14:31:52', 'INFO', 'Resolving package graph'],
+  ['14:31:54', 'INFO', 'Compiling Renderer.swift'],
+  ['14:31:54', 'INFO', 'Compiling FileWatcher.swift'],
+  ['14:31:55', 'WARN', 'Unused variable "oldOffset"'],
+  ['14:31:55', 'INFO', 'Compiling SearchController.swift'],
+  ['14:31:56', 'INFO', 'Compiling ViewerWindow.swift'],
+  ['14:31:57', 'INFO', 'Bundling markdown-it 14.1.0'],
+  ['14:31:58', 'ERROR', 'Missing asset: AppIcon-1024.png'],
+  ['14:31:58', 'INFO', 'Falling back to AppIcon-512.png'],
+  ['14:31:59', 'INFO', 'Linking Folio'],
+  ['14:32:00', 'INFO', 'Signing Folio.app'],
+  ['14:32:01', 'INFO', 'Build succeeded in 9.2 s'],
+  ['14:32:03', 'INFO', 'Launching Folio.app'],
+  ['14:32:03', 'INFO', 'Cold start 0.31 s'],
+  ['14:32:04', 'INFO', 'Opened README.md'],
+  ['14:32:11', 'INFO', 'File changed, re-rendered'],
+  ['14:32:11', 'INFO', 'Scroll position kept']
+];
+const PLAIN = '第三章 读后\n\n真正好用的工具往往只做一件事。打开得快，关得也快，不在你和内容之间多放一层东西。\n\n笔记：\n- 记事本能打开的，阅读器都应该能打开。\n- 不改文件，只看。\n- 文件在别处被改了，这边马上跟上。\n\n下周把第四章读完，再回来补这一页。';
+
+class Component extends DCLogic {
+  renderVals() {
+    const dark = !!this.props.dark;
+    const accent = this.props.accent ?? '#34C759';
+    const hexA = (hex, al) => {
+      const h = String(hex).replace('#', '');
+      const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6);
+      const n = parseInt(f, 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + al + ')';
+    };
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,0.72)',
+      glassBtn: 'rgba(255,255,255,0.09)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      pill: 'rgba(58,58,62,0.78)', pillShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.22), 0 0 0 0.5px rgba(0,0,0,0.6), 0 8px 24px rgba(0,0,0,0.35)',
+      text: '#F5F5F7', secondary: '#A1A1A6', gutter: 'rgba(255,255,255,0.3)', caption: '#FFFFFF', captionSoft: 'rgba(255,255,255,0.7)',
+      key: '#6BDFFF', str: '#FC6A5D', num: '#D0BF69', bool: '#FF7AB2', punct: '#A1A1A6', warn: '#FFB340', err: '#FF6369', info: '#8A99A6'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,0.76)',
+      glassBtn: 'rgba(255,255,255,0.62)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      pill: 'rgba(255,255,255,0.86)', pillShadow: 'inset 0 0.5px 0 rgba(255,255,255,1), 0 0 0 0.5px rgba(0,0,0,0.1), 0 8px 24px rgba(20,30,60,0.14)',
+      text: '#1D1D1F', secondary: '#6E6E73', gutter: 'rgba(0,0,0,0.28)', caption: '#1D1D1F', captionSoft: 'rgba(29,29,31,0.65)',
+      key: '#0B4F79', str: '#C41A16', num: '#1C00CF', bool: '#9B2393', punct: '#6E6E73', warn: '#C76A00', err: '#D12F1B', info: '#5D6C79'
+    };
+    const valColor = { s: c.str, n: c.num, b: c.bool, p: c.punct };
+    const newFrom = LOG_LINES.length - 2;
+    return {
+      c, accent,
+      wins: WINS.map((w) => ({ ...w, isCode: w.kind === 'code', isLog: w.kind === 'log', isText: w.kind === 'text' })),
+      codeLines: JSON_LINES.map(([indent, key, val, tail, kind], i) => ({
+        n: i + 1, indent, key, colon: key ? ': ' : '', val, tail, valColor: valColor[kind]
+      })),
+      logLines: LOG_LINES.map(([t, level, msg], i) => ({
+        t, level, msg,
+        levelColor: level === 'ERROR' ? c.err : level === 'WARN' ? c.warn : c.info,
+        bg: i >= newFrom ? hexA(accent, dark ? 0.16 : 0.1) : 'transparent'
+      })),
+      plainText: PLAIN
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 文件状态</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased; display: flex; align-items: center; justify-content: center; gap: 36px;">
+
+  <sc-for list="{{wins}}" as="w" hint-placeholder-count="3">
+    <div style="display: flex; flex-direction: column; gap: 14px;">
+      <div style="padding-left: 6px; font-size: 13px; font-weight: 600; color: {{c.caption}};">{{w.caption}}</div>
+      <div style="width: 420px; height: 600px; border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; position: relative; background: {{c.docBg}}; backdrop-filter: blur(50px) saturate(170%); -webkit-backdrop-filter: blur(50px) saturate(170%); box-shadow: {{c.windowShadow}};">
+        <header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 18px;">
+          <div style="display: flex; gap: 8px; padding-right: 6px;">
+            <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></span>
+            <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></span>
+            <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+            <div style="font-size: 13px; font-weight: 600; white-space: nowrap;">{{w.file}}</div>
+            <div style="font-size: 11px; color: {{c.secondary}}; white-space: nowrap;">{{w.path}}</div>
+          </div>
+          <div style="flex-grow: 1;"></div>
+          <div style="display: flex; border-radius: 999px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; opacity: {{w.toolsOpacity}};">
+            <span style="width: 36px; height: 32px; display: flex; align-items: center; justify-content: center; color: {{c.text}};"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path></svg></span>
+            <span style="width: 36px; height: 32px; display: flex; align-items: center; justify-content: center; color: {{c.text}};"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5"></path><path d="M17.6 3.9a1.9 1.9 0 0 1 2.7 2.7L12.5 14.4l-3.5.9.9-3.5z"></path></svg></span>
+          </div>
+        </header>
+
+        <sc-if value="{{w.isGone}}" hint-placeholder-val="{{ false }}">
+          <div role="alert" style="margin: 4px 14px 0; padding: 12px 14px; border-radius: 14px; display: flex; gap: 10px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}};">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.warn}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 1px;"><path d="M10.3 4.2a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z"></path><path d="M12 9.5v4M12 16.8v.2"></path></svg>
+            <div style="flex-grow: 1; min-width: 0;">
+              <div style="font-size: 13px; font-weight: 600;">文件已不在原来的位置</div>
+              <div style="font-size: 12px; line-height: 1.5; color: {{c.secondary}}; margin-top: 2px;">可能被移动、重命名或删除。下面是最后一次读到的内容。</div>
+              <div style="display: flex; gap: 8px; margin-top: 10px;">
+                <button style="height: 26px; padding: 0 12px; border: none; border-radius: 999px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; color: {{c.text}}; font-family: inherit; font-size: 12px;">查找文件…</button>
+                <button style="height: 26px; padding: 0 12px; border: none; border-radius: 999px; background: transparent; color: {{c.secondary}}; font-family: inherit; font-size: 12px;">关闭窗口</button>
+              </div>
+            </div>
+          </div>
+          <article style="padding: 18px 30px; font-size: 14px; line-height: 1.75; color: {{c.stale}};">
+            <h1 style="margin: 0 0 10px; font-size: 24px; line-height: 1.25; font-weight: 700;">实施计划</h1>
+            <p style="margin: 0 0 12px;">先把阅读窗口跑通：打开文件、渲染、监听改动。搜索和 Quick Look 放到第二阶段。</p>
+            <h2 style="margin: 22px 0 8px; font-size: 17px; font-weight: 650;">第一阶段</h2>
+            <p style="margin: 0;">注册 .md 文件类型，冷启动控制在半秒以内。</p>
+          </article>
+        </sc-if>
+
+        <sc-if value="{{w.isCentered}}" hint-placeholder-val="{{ true }}">
+          <div style="flex-grow: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 48px 56px; text-align: center;">
+            <div aria-hidden="true" style="width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: {{c.iconTile}}; color: {{c.secondary}};">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{w.icon}}"></path></svg>
+            </div>
+            <div style="margin-top: 16px; font-size: 15px; font-weight: 600;">{{w.title}}</div>
+            <div style="margin-top: 6px; font-size: 13px; line-height: 1.55; color: {{c.secondary}};">{{w.body}}</div>
+            <sc-if value="{{w.hasAction}}" hint-placeholder-val="{{ false }}">
+              <button style="margin-top: 18px; height: 28px; padding: 0 14px; border: none; border-radius: 999px; background: {{c.ctrl}}; box-shadow: {{c.ctrlShadow}}; color: {{c.text}}; font-family: inherit; font-size: 13px;">{{w.action}}</button>
+            </sc-if>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+const WINS = [
+  { kind: 'gone', caption: '文件被移走或删除', file: 'PLAN.md', path: '~/Developer/personal/Folio/docs' },
+  {
+    kind: 'empty', caption: '空文件', file: 'notes.md', path: '~/Developer/cc-scratch',
+    icon: 'M7 3.5h6.5L18.5 8.5v10.5A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM13.5 3.5V8.5h5',
+    title: '这个文件还是空的', body: '有内容写入后会自动显示在这里。'
+  },
+  {
+    kind: 'error', caption: '不是文本文件', file: 'archive.dat', path: '~/Downloads',
+    icon: 'M7 3.5h6.5L18.5 8.5v10.5A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM13.5 3.5V8.5h5M9 13h1.5M12.5 13H15M9 16.5h3M14 16.5h1',
+    title: '这看起来不是文本文件', body: '它可能是图片、压缩包或其他二进制文件。也可以像记事本那样硬打开，内容多半是乱码。', action: '仍以文本打开'
+  }
+];
+
+class Component extends DCLogic {
+  renderVals() {
+    const dark = !!this.props.dark;
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,0.66)',
+      glassBtn: 'rgba(255,255,255,0.09)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      ctrl: 'rgba(255,255,255,0.12)', ctrlShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.15), 0 0 0 0.5px rgba(0,0,0,0.4)',
+      iconTile: 'rgba(255,255,255,0.07)',
+      text: '#F5F5F7', secondary: '#A1A1A6', stale: 'rgba(245,245,247,0.45)', caption: 'rgba(255,255,255,0.85)', warn: '#FFB340'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,0.7)',
+      glassBtn: 'rgba(255,255,255,0.62)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      ctrl: '#FFFFFF', ctrlShadow: '0 0 0 0.5px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.06)',
+      iconTile: 'rgba(0,0,0,0.045)',
+      text: '#1D1D1F', secondary: '#6E6E73', stale: 'rgba(29,29,31,0.42)', caption: 'rgba(29,29,31,0.75)', warn: '#E08A00'
+    };
+    return {
+      c,
+      wins: WINS.map((w) => ({
+        ...w,
+        isGone: w.kind === 'gone', isCentered: w.kind !== 'gone',
+        hasAction: !!w.action, action: w.action || '',
+        icon: w.icon || '', title: w.title || '', body: w.body || '',
+        toolsOpacity: w.kind === 'gone' ? 1 : 0.4
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 全局唤出</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 28px; display: flex; align-items: center; gap: 18px; padding: 0 18px; font-size: 13px; background: {{c.menubar}}; backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);">
+    <span style="font-weight: 700;">访达</span><span>文件</span><span>编辑</span><span>显示</span><span>前往</span><span>窗口</span>
+  </div>
+
+  <div aria-hidden="true" style="position: absolute; left: 160px; top: 110px; width: 760px; height: 520px; border-radius: 22px; background: {{c.otherWin}}; box-shadow: {{c.windowShadow}}; opacity: 0.85;"></div>
+  <div aria-hidden="true" style="position: absolute; left: 640px; top: 220px; width: 640px; height: 460px; border-radius: 22px; background: {{c.otherWin}}; box-shadow: {{c.windowShadow}}; opacity: 0.85;"></div>
+
+  <div role="dialog" aria-label="打开最近的文件夹" style="position: absolute; left: 410px; top: 190px; width: 620px; border-radius: 22px; overflow: hidden; background: {{c.popBg}}; box-shadow: {{c.popShadow}}; backdrop-filter: blur(50px) saturate(180%); -webkit-backdrop-filter: blur(50px) saturate(180%);">
+    <div style="display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 20px; border-bottom: 0.5px solid {{c.sep}};">
+      <span aria-hidden="true" style="width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: {{accent}}; color: #FFFFFF;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h9.5L19 9v10.5H5z"></path><path d="M8.5 12.5h7M8.5 15.5h5"></path></svg>
+      </span>
+      <input type="text" aria-label="筛选最近的文件夹" placeholder="打开最近的文件夹" value="{{query}}" onChange="{{onQuery}}" onKeyDown="{{onKey}}" style="flex-grow: 1; min-width: 0; border: none; outline: none; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 18px; padding: 0;">
+    </div>
+    <div role="listbox" style="padding: 8px;">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+        <div role="option" aria-selected="{{r.selected}}" onMouseEnter="{{r.hover}}" style="display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 12px; border-radius: 12px; background: {{r.bg}}; cursor: default;">
+          <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" style="flex-shrink: 0;"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z" fill="{{c.folder}}"></path><path d="M3 10h18v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="{{c.folderFront}}"></path></svg>
+          <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;">
+            <div style="font-size: 14px; font-weight: 600;">{{r.name}}</div>
+            <div style="font-size: 12px; color: {{c.secondary}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{r.path}}</div>
+          </div>
+          <div style="flex-shrink: 0; text-align: right; display: flex; flex-direction: column; gap: 2px;">
+            <div style="font-size: 12px;">{{r.last}}</div>
+            <div style="font-size: 11px; color: {{c.secondary}};">{{r.time}}</div>
+          </div>
+        </div>
+      </sc-for>
+      <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 22px 12px; text-align: center; font-size: 13px; color: {{c.secondary}};">没有匹配的文件夹</div>
+      </sc-if>
+    </div>
+    <div style="display: flex; align-items: center; height: 44px; padding: 0 12px; border-top: 0.5px solid {{c.sep}};">
+      <button style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: none; border-radius: 8px; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 13px; cursor: default;">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"></path><path d="M12 11v5M9.5 13.5h5"></path></svg>
+        打开其他文件夹…
+      </button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"accent":{"editor":"color","default":"#34C759","options":["#007AFF","#AF52DE","#FF9500","#34C759"],"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+// Most recent first; each folder remembers the last file read in it, which is what opens.
+const FOLDERS = [
+  { name: 'Folio', path: '~/Developer/personal/Folio', last: 'README.md', time: '2 分钟前' },
+  { name: 'cc-scratch', path: '~/Developer/cc-scratch', last: 'notes.md', time: '今天 9:40' },
+  { name: 'api-gateway', path: '~/Developer/work/api-gateway', last: 'build.log', time: '昨天' },
+  { name: '读书笔记', path: '~/Documents/读书笔记', last: '读书笔记.txt', time: '周二' },
+  { name: 'dotfiles', path: '~/Developer/dotfiles', last: 'zshrc.md', time: '10月18日' }
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { query: '', sel: 0 };
+    this.onQuery = (e) => this.setState({ query: e.target.value, sel: 0 });
+    this.onKey = (e) => {
+      const n = this.count || 0;
+      if (e.key === 'ArrowDown' && n) { e.preventDefault(); this.setState({ sel: (this.state.sel + 1) % n }); }
+      if (e.key === 'ArrowUp' && n) { e.preventDefault(); this.setState({ sel: (this.state.sel - 1 + n) % n }); }
+    };
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const accent = this.props.accent ?? '#34C759';
+    const hexA = (hex, al) => {
+      const h = String(hex).replace('#', '');
+      const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6);
+      const n = parseInt(f, 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + al + ')';
+    };
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      menubar: 'rgba(30,30,34,0.5)', otherWin: 'rgba(40,40,44,0.7)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.12), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.5)',
+      popBg: 'rgba(44,44,48,0.86)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.18), 0 0 0 0.5px rgba(0,0,0,0.6), 0 40px 100px rgba(0,0,0,0.6)',
+      text: '#F5F5F7', secondary: '#A1A1A6', sep: 'rgba(255,255,255,0.12)',
+      folder: '#3E8BD8', folderFront: '#5AA6F0'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      menubar: 'rgba(255,255,255,0.45)', otherWin: 'rgba(255,255,255,0.55)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.12), 0 28px 80px rgba(20,30,60,0.18)',
+      popBg: 'rgba(250,250,252,0.9)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.12), 0 40px 100px rgba(20,30,60,0.3)',
+      text: '#1D1D1F', secondary: '#6E6E73', sep: 'rgba(0,0,0,0.08)',
+      folder: '#5DA9F6', folderFront: '#7DBBF8'
+    };
+    const st = this.state;
+    const q = st.query.trim().toLowerCase();
+    const list = FOLDERS.filter((f) => !q || (f.name + ' ' + f.path).toLowerCase().includes(q));
+    this.count = list.length;
+    const sel = Math.min(st.sel, Math.max(0, list.length - 1));
+    return {
+      c, accent,
+      query: st.query, onQuery: this.onQuery, onKey: this.onKey,
+      rows: list.map((f, i) => ({
+        ...f, last: '上次读到 ' + f.last,
+        selected: i === sel ? 'true' : 'false',
+        bg: i === sel ? hexA(accent, dark ? 0.32 : 0.16) : 'transparent',
+        hover: () => { if (this.state.sel !== i) this.setState({ sel: i }); }
+      })),
+      empty: list.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

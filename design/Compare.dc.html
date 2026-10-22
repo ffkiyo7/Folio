@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 并排对比</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div style="position: absolute; left: 60px; top: 60px; width: 1320px; height: 780px; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; background: {{c.docBg}}; backdrop-filter: blur(50px) saturate(170%); -webkit-backdrop-filter: blur(50px) saturate(170%); box-shadow: {{c.windowShadow}};">
+    <header style="height: 64px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 22px;">
+      <div style="display: flex; gap: 8px; padding-right: 8px;">
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57;"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E;"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840;"></span>
+      </div>
+      <div style="font-size: 14px; font-weight: 600;">对比</div>
+      <div style="flex-grow: 1;"></div>
+      <sc-if value="{{diffOn}}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; align-items: center; gap: 12px; font-size: 12px; font-variant-numeric: tabular-nums;">
+          <span style="color: {{c.secondary}};">{{changeCount}} 处不同</span>
+        </div>
+      </sc-if>
+      <button onClick="{{toggleDiff}}" aria-pressed="{{diffPressed}}" style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: none; border-radius: 999px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; color: {{c.text}}; font-family: inherit; font-size: 12px; cursor: default;">
+        <span style="width: 26px; height: 16px; border-radius: 999px; position: relative; background: {{switchBg}}; transition: background 160ms ease;"><span style="position: absolute; top: 2px; left: {{knobLeft}}; width: 12px; height: 12px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: left 160ms ease;"></span></span>
+        标出差异
+      </button>
+      <button aria-label="对调左右" style="width: 36px; height: 30px; border: none; border-radius: 999px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; color: {{c.text}}; display: flex; align-items: center; justify-content: center; cursor: default;">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h12l-3-3M17 17H5l3 3"></path></svg>
+      </button>
+    </header>
+
+    <div style="flex-grow: 1; min-height: 0; display: flex; gap: 10px; padding: 0 14px 14px;">
+      <sc-for list="{{panes}}" as="p" hint-placeholder-count="2">
+        <section aria-label="{{p.name}}" style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: {{c.paneBg}};">
+          <div style="height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 0.5px solid {{c.sep}};">
+            <svg aria-hidden="true" width="11" height="13" viewBox="0 0 26 30" fill="none"><path d="M3.5 3.5A2.5 2.5 0 0 1 6 1h10l6.5 6.5v19A2.5 2.5 0 0 1 20 29H6a2.5 2.5 0 0 1-2.5-2.5z" fill="{{c.page}}" stroke="{{c.edge}}" stroke-width="1.8"></path><rect x="3.5" y="15" width="19" height="9" fill="#5E5CE6"></rect></svg>
+            <span style="font-size: 13px; font-weight: 600;">{{p.name}}</span>
+            <span style="font-size: 11px; color: {{c.secondary}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{p.path}}</span>
+          </div>
+          <div style="flex-grow: 1; min-height: 0; overflow: hidden; padding: 10px 0;">
+            <sc-for list="{{p.rows}}" as="r" hint-placeholder-count="14">
+              <div style="display: flex; min-height: 26px; line-height: 26px; background: {{r.bg}};">
+                <span style="flex-shrink: 0; width: 40px; padding-right: 10px; box-sizing: border-box; text-align: right; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 11px; color: {{c.lineNo}};">{{r.no}}</span>
+                <span style="flex-grow: 1; min-width: 0; padding-right: 16px; font-size: {{r.size}}px; font-weight: {{r.weight}}; white-space: pre-wrap; color: {{c.text}}; opacity: {{r.opacity}};">{{r.text}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+// Aligned rows: [kind, leftText, rightText]. A missing side is null and renders as a blank, hatched row.
+const ROWS = [
+  ['same', '# 实施计划', '# 实施计划'],
+  ['same', '', ''],
+  ['chg', '先把阅读窗口跑通：打开文件、渲染、监听改动。', '先把阅读窗口跑通：打开、渲染、监听改动，冷启动半秒内。'],
+  ['same', '', ''],
+  ['same', '## 第一阶段', '## 第一阶段'],
+  ['same', '', ''],
+  ['same', '注册 .md 文件类型。', '注册 .md 文件类型。'],
+  ['del', '冷启动控制在半秒以内。', null],
+  ['same', '', ''],
+  ['same', '## 第二阶段', '## 第二阶段'],
+  ['same', '', ''],
+  ['chg', '搜索和 Quick Look。', '⌘P 快速跳转和文件夹内搜索。'],
+  ['add', null, '文件时间线：有 git 读 git，没有就用本地快照。'],
+  ['add', null, '两个文件并排对比。'],
+  ['same', '', ''],
+  ['same', '## 发布', '## 发布'],
+  ['same', '', ''],
+  ['same', '签名、公证，放到 GitHub Releases。', '签名、公证，放到 GitHub Releases。']
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { diff: true };
+    this.toggleDiff = () => this.setState({ diff: !this.state.diff });
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,0.76)', paneBg: 'rgba(255,255,255,0.035)',
+      glassBtn: 'rgba(255,255,255,0.09)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      text: '#F5F5F7', secondary: '#A1A1A6', lineNo: 'rgba(245,245,247,0.32)', sep: 'rgba(255,255,255,0.08)',
+      page: 'rgba(255,255,255,0.14)', edge: 'rgba(255,255,255,0.45)',
+      addBg: 'rgba(48,209,88,0.16)', delBg: 'rgba(255,69,58,0.16)', chgBg: 'rgba(255,214,10,0.14)',
+      gap: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 4px, transparent 4px 8px)', switchOff: 'rgba(255,255,255,0.2)'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,0.8)', paneBg: 'rgba(255,255,255,0.7)',
+      glassBtn: 'rgba(255,255,255,0.62)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      text: '#1D1D1F', secondary: '#6E6E73', lineNo: 'rgba(29,29,31,0.3)', sep: 'rgba(0,0,0,0.07)',
+      page: '#FFFFFF', edge: 'rgba(0,0,0,0.32)',
+      addBg: 'rgba(52,199,89,0.13)', delBg: 'rgba(255,59,48,0.11)', chgBg: 'rgba(255,204,0,0.16)',
+      gap: 'repeating-linear-gradient(135deg, rgba(0,0,0,0.045) 0 4px, transparent 4px 8px)', switchOff: 'rgba(0,0,0,0.15)'
+    };
+    const on = this.state.diff;
+    const side = (idx) => {
+      let no = 0;
+      // With differences off, the panes are just two files next to each other: no padding rows, no tint.
+      return ROWS.filter((r) => on || r[idx] !== null).map(([k, l, rt]) => {
+        const text = idx === 1 ? l : rt;
+        const missing = text === null;
+        if (!missing) no++;
+        const tint = !on || k === 'same' ? 'transparent'
+          : missing ? c.gap : k === 'chg' ? c.chgBg : k === 'add' ? c.addBg : c.delBg;
+        const head = !missing && text.startsWith('#');
+        return {
+          no: missing ? '' : String(no), bg: tint,
+          text: missing ? ' ' : text.replace(/^#+\s*/, '') || ' ',
+          size: head ? (text.startsWith('## ') ? 16 : 20) : 14, weight: head ? 650 : 400, opacity: 1
+        };
+      });
+    };
+    return {
+      c, diffOn: on, diffPressed: on ? 'true' : 'false', toggleDiff: this.toggleDiff,
+      switchBg: on ? '#34C759' : c.switchOff, knobLeft: on ? '12px' : '2px',
+      changeCount: String(ROWS.filter((r) => r[0] !== 'same').length),
+      panes: [
+        { name: 'PLAN.md', path: '~/Developer/personal/Folio-old', rows: side(1) },
+        { name: 'PLAN.md', path: '~/Developer/personal/Folio', rows: side(2) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 快速跳转</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div style="position: absolute; left: 140px; top: 70px; width: 1160px; height: 760px; border-radius: 26px; overflow: hidden; display: flex; background: {{c.docBg}}; backdrop-filter: blur(50px) saturate(170%); -webkit-backdrop-filter: blur(50px) saturate(170%); box-shadow: {{c.windowShadow}};">
+    <aside style="margin: 8px 0 8px 8px; width: 230px; border-radius: 18px; background: {{c.sideBg}}; box-shadow: {{c.glassShadow}}; padding: 16px 16px 0; box-sizing: border-box;">
+      <div style="display: flex; gap: 8px;">
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57;"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E;"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840;"></span>
+      </div>
+      <div style="margin-top: 22px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; color: {{c.dim}};">
+        <span style="color: {{accent}}; font-weight: 600;">安装</span><span>文件监听</span><span>快捷键</span><span>路线图</span>
+      </div>
+    </aside>
+    <article style="flex-grow: 1; padding: 74px 80px 0; font-size: 15px; line-height: 1.8; color: {{c.dim}};">
+      <div style="font-size: 30px; font-weight: 700;">Folio</div>
+      <p style="margin: 10px 0 0;">一个只做一件事的 macOS Markdown 阅读器：双击文件，立即打开。</p>
+      <div style="margin-top: 28px; font-size: 20px; font-weight: 650;">安装</div>
+      <p style="margin: 8px 0 0;">克隆仓库，用 Xcode 打开 Folio.xcodeproj，选择 Product › Archive 导出到「应用程序」。</p>
+      <div style="margin-top: 28px; font-size: 20px; font-weight: 650;">文件监听</div>
+      <p style="margin: 8px 0 0;">通过 DispatchSource 监听文件描述符，写入完成后重新渲染。</p>
+    </article>
+  </div>
+
+  <div role="dialog" aria-label="快速跳转" style="position: absolute; left: 400px; top: 150px; width: 640px; border-radius: 20px; overflow: hidden; background: {{c.popBg}}; box-shadow: {{c.popShadow}}; backdrop-filter: blur(50px) saturate(180%); -webkit-backdrop-filter: blur(50px) saturate(180%);">
+    <div style="display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px; border-bottom: 0.5px solid {{c.sep}};">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{c.secondary}}" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path></svg>
+      <input type="text" aria-label="跳转到文件或标题" placeholder="跳转到文件或标题" value="{{query}}" onChange="{{onQuery}}" onKeyDown="{{onKey}}" style="flex-grow: 1; min-width: 0; border: none; outline: none; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 18px; padding: 0;">
+      <sc-if value="{{hasScope}}" hint-placeholder-val="{{ true }}">
+        <span style="flex-shrink: 0; height: 22px; padding: 0 9px; border-radius: 999px; display: flex; align-items: center; font-size: 12px; font-weight: 600; background: {{accentSoft}}; color: {{accentText}};">标题</span>
+      </sc-if>
+    </div>
+    <div role="listbox" aria-label="结果" style="max-height: 470px; overflow-y: auto; padding: 6px 8px 8px;">
+      <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+        <div style="padding: 10px 12px 4px; font-size: 11px; font-weight: 600; color: {{c.secondary}};">{{g.title}}</div>
+        <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+          <div role="option" aria-selected="{{r.selected}}" onMouseEnter="{{r.hover}}" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 11px; background: {{r.bg}}; cursor: default;">
+            <span style="width: 26px; height: 26px; flex-shrink: 0; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: {{r.tileBg}}; color: {{r.tileFg}}; font-size: 13px; font-weight: 700;">{{r.glyph}}</span>
+            <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;">
+              <div style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><sc-for list="{{r.parts}}" as="p" hint-placeholder-count="2"><span style="color: {{p.color}}; font-weight: {{p.weight}};">{{p.t}}</span></sc-for></div>
+              <div style="font-size: 12px; color: {{r.subColor}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><sc-for list="{{r.subParts}}" as="p" hint-placeholder-count="1"><span style="color: {{p.color}}; font-weight: {{p.weight}};">{{p.t}}</span></sc-for></div>
+            </div>
+          </div>
+        </sc-for>
+      </sc-for>
+      <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 28px 12px; text-align: center; font-size: 13px; color: {{c.secondary}};">没有匹配的文件或标题</div>
+      </sc-if>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"accent":{"editor":"color","default":"#34C759","options":["#007AFF","#AF52DE","#FF9500","#34C759"],"section":"外观"},"query":{"editor":"text","default":"rea#安","section":"内容"},"$preview":{"width":1440,"height":900}}'>
+// Files in the current folder; Markdown files carry their headings (level, text).
+const DOCS = [
+  { name: 'README.md', heads: [[2, '安装'], [2, '文件监听'], [2, '快捷键'], [2, '路线图']] },
+  { name: 'PLAN.md', heads: [[2, '第一阶段'], [2, '第二阶段'], [3, '搜索与跳转'], [2, '发布']] },
+  { name: 'Reader.swift', heads: [] },
+  { name: 'convert.py', heads: [] },
+  { name: 'CLAUDE.md', heads: [[2, '项目约定'], [2, '常用命令']] },
+  { name: 'api.md', heads: [[2, '渲染接口'], [2, '文件监听接口']] },
+  { name: 'release-notes.md', heads: [[2, '安装包签名'], [2, '已知问题']] },
+  { name: 'CHANGELOG.md', heads: [[2, '0.3.0'], [2, '0.2.0']] },
+  { name: 'build.log', heads: [] },
+  { name: 'config.json', heads: [] }
+];
+const FOLDER = '~/Developer/personal/Folio';
+
+// Subsequence match, case-insensitive. Returns hit indices or null.
+function fuzzy(text, q) {
+  if (!q) return [];
+  const t = text.toLowerCase(), s = q.toLowerCase(), hits = [];
+  let j = 0;
+  for (let i = 0; i < t.length && j < s.length; i++) if (t[i] === s[j]) { hits.push(i); j++; }
+  return j === s.length ? hits : null;
+}
+// Fewer gaps and an earlier first hit rank higher.
+const score = (hits) => hits.length ? (hits[hits.length - 1] - hits[0]) + hits[0] * 0.5 : 0;
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { query: props.query ?? 'rea#安', sel: 0 };
+    this.onQuery = (e) => this.setState({ query: e.target.value, sel: 0 });
+    this.onKey = (e) => {
+      const n = this.flat ? this.flat.length : 0;
+      if (e.key === 'ArrowDown' && n) { e.preventDefault(); this.setState({ sel: (this.state.sel + 1) % n }); }
+      if (e.key === 'ArrowUp' && n) { e.preventDefault(); this.setState({ sel: (this.state.sel - 1 + n) % n }); }
+    };
+  }
+
+  results(q) {
+    const files = [], heads = [];
+    if (q.includes('#')) {
+      // file#heading: the part before # narrows the files, the part after matches their headings.
+      const [fq, hq] = q.split('#');
+      DOCS.forEach((d) => {
+        const fh = fuzzy(d.name, fq.trim());
+        if (!fh) return;
+        d.heads.forEach(([lv, h]) => {
+          const hh = fuzzy(h, hq.trim());
+          if (hh) heads.push({ d, lv, h, hh, fh, s: score(hh) + score(fh) * 0.3 });
+        });
+      });
+    } else {
+      DOCS.forEach((d) => {
+        const fh = fuzzy(d.name, q.trim());
+        if (fh) files.push({ d, fh, s: score(fh) });
+        if (q.trim()) d.heads.forEach(([lv, h]) => {
+          const hh = fuzzy(h, q.trim());
+          if (hh) heads.push({ d, lv, h, hh, fh: [], s: score(hh) + 2 });
+        });
+      });
+    }
+    files.sort((a, b) => a.s - b.s);
+    heads.sort((a, b) => a.s - b.s);
+    return { files: files.slice(0, 5), heads: heads.slice(0, 6), scoped: q.includes('#') };
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const accent = this.props.accent ?? '#34C759';
+    const hexA = (hex, al) => {
+      const h = String(hex).replace('#', '');
+      const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6);
+      const n = parseInt(f, 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + al + ')';
+    };
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,0.72)', sideBg: 'rgba(60,60,64,0.45)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      popBg: 'rgba(44,44,48,0.86)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.18), 0 0 0 0.5px rgba(0,0,0,0.6), 0 30px 80px rgba(0,0,0,0.55)',
+      text: '#F5F5F7', secondary: '#A1A1A6', dim: 'rgba(245,245,247,0.4)', sep: 'rgba(255,255,255,0.12)',
+      selection: 'rgba(255,255,255,0.1)', tile: 'rgba(255,255,255,0.08)'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,0.76)', sideBg: 'rgba(244,244,247,0.6)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      popBg: 'rgba(250,250,252,0.9)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.12), 0 30px 80px rgba(20,30,60,0.28)',
+      text: '#1D1D1F', secondary: '#6E6E73', dim: 'rgba(29,29,31,0.35)', sep: 'rgba(0,0,0,0.08)',
+      selection: 'rgba(0,0,0,0.06)', tile: 'rgba(0,0,0,0.05)'
+    };
+    const st = this.state;
+    const accentText = dark ? '#FFFFFF' : accent;
+    const split = (text, hits) => {
+      const set = new Set(hits), out = [];
+      for (let i = 0; i < text.length; i++) {
+        const hit = set.has(i), last = out[out.length - 1];
+        if (last && last.hit === hit) last.t += text[i]; else out.push({ t: text[i], hit });
+      }
+      return out.map((p) => ({ t: p.t, color: p.hit ? accentText : 'inherit', weight: p.hit ? 700 : 'inherit' }));
+    };
+    const r = this.results(st.query);
+    const flat = [];
+    const mk = (row) => { const i = flat.length; flat.push(row); return i; };
+    const fileRows = r.files.map((f) => {
+      const i = mk(f);
+      return {
+        i, glyph: f.d.name.split('.').pop().slice(0, 2).toUpperCase(), parts: split(f.d.name, f.fh),
+        subParts: [{ t: FOLDER, color: 'inherit', weight: 400 }]
+      };
+    });
+    const headRows = r.heads.map((h) => {
+      const i = mk(h);
+      return {
+        i, glyph: '#', parts: split(h.h, h.hh),
+        subParts: split(h.d.name, h.fh).concat([{ t: ' · ' + (h.lv === 2 ? '二级标题' : '三级标题'), color: 'inherit', weight: 400 }])
+      };
+    });
+    this.flat = flat;
+    const sel = Math.min(st.sel, Math.max(0, flat.length - 1));
+    const dress = (row) => ({
+      ...row,
+      selected: row.i === sel ? 'true' : 'false',
+      bg: row.i === sel ? hexA(accent, dark ? 0.32 : 0.16) : 'transparent',
+      tileBg: row.glyph === '#' ? hexA(accent, dark ? 0.3 : 0.16) : c.tile,
+      tileFg: row.glyph === '#' ? accentText : c.secondary,
+      subColor: c.secondary,
+      hover: () => { if (this.state.sel !== row.i) this.setState({ sel: row.i }); }
+    });
+    const groups = [];
+    if (fileRows.length) groups.push({ title: '文件', rows: fileRows.map(dress) });
+    if (headRows.length) groups.push({ title: r.scoped ? '标题' : '文档中的标题', rows: headRows.map(dress) });
+    return {
+      c, accent, accentText, accentSoft: hexA(accent, dark ? 0.3 : 0.16),
+      query: st.query, onQuery: this.onQuery, onKey: this.onKey,
+      hasScope: r.scoped, groups, empty: groups.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

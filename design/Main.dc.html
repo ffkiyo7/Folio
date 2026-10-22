@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Folio 阅读窗口</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{c.wallpaper}}; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif; color: {{c.text}}; -webkit-font-smoothing: antialiased;">
+
+  <div style="position: absolute; left: 120px; top: 60px; width: 1200px; height: 780px; border-radius: 26px; overflow: hidden; display: flex; background: {{c.docBg}}; backdrop-filter: {{c.filter}}; -webkit-backdrop-filter: {{c.filter}}; box-shadow: {{c.windowShadow}};">
+
+    <sc-if value="{{showSidebar}}" hint-placeholder-val="{{ true }}">
+      <aside ref="{{setAside}}" aria-label="侧栏" style="position: relative; z-index: 8; margin: 8px 0 8px 8px; width: 244px; flex-shrink: 0; border-radius: 18px; display: flex; flex-direction: column; background: {{c.sideBg}}; backdrop-filter: {{c.filter}}; -webkit-backdrop-filter: {{c.filter}}; box-shadow: {{c.glassShadow}};">
+        <div style="display: flex; gap: 8px; padding: 16px 16px 0;">
+          <button aria-label="关闭" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+          <button aria-label="最小化" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #FEBC2E; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+          <button aria-label="缩放" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #28C840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+        </div>
+
+        <div style="flex: 1 1 0px; min-height: 0; margin-top: 18px; overflow-y: auto;">
+          <nav aria-label="大纲" style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px;">
+            <!-- A document with a single H1 uses it as its title, which the window already shows, so the outline starts at H2.
+                 The current item is the first heading visible in the reading area. -->
+            <a href="#h-install" aria-current="location" style="display: block; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; text-decoration: none; color: {{accent}};">安装</a>
+            <a href="#h-watch" style="display: block; padding: 6px 10px; border-radius: 8px; font-size: 13px; text-decoration: none; color: {{c.text}};">文件监听</a>
+            <a href="#h-keys" style="display: block; padding: 6px 10px; border-radius: 8px; font-size: 13px; text-decoration: none; color: {{c.text}};">快捷键</a>
+            <a href="#h-road" style="display: block; padding: 6px 10px; border-radius: 8px; font-size: 13px; text-decoration: none; color: {{c.text}};">路线图</a>
+          </nav>
+        </div>
+
+        <div style="position: relative; flex-shrink: 0; margin: 0 8px; height: 0; border-top: 0.5px solid {{splitLine}}; transition: border-color 150ms ease;">
+          <sc-if value="{{canResize}}" hint-placeholder-val="{{ true }}">
+            <div role="separator" aria-orientation="horizontal" aria-label="拖动调整大纲和文件的高度" onMouseDown="{{startResize}}" onMouseEnter="{{splitEnter}}" onMouseLeave="{{splitLeave}}" style="position: absolute; left: 0; right: 0; top: -5px; height: 10px; z-index: 3; cursor: row-resize;"></div>
+          </sc-if>
+        </div>
+        <div onMouseEnter="{{filesSec.enter}}" onMouseLeave="{{filesSec.leave}}" style="flex-shrink: 0; margin: 0 8px; padding: 6px 0 2px; display: flex; align-items: center; gap: 4px;">
+          <button aria-label="拷贝文件夹路径：{{folderPath}}" onClick="{{copyFolder}}" style="position: relative; display: block; flex-grow: 1; min-width: 0; height: 26px; padding: 0 10px; border: none; border-radius: 8px; background: transparent; color: {{c.secondary}}; font-family: inherit; text-align: left; cursor: default;">
+            <span style="position: absolute; left: 10px; top: 0; height: 26px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; opacity: {{folderNameOpacity}}; transition: opacity 220ms ease;">
+              <span style="width: 18px; display: flex; justify-content: center;"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"></path></svg></span>
+              Folio
+            </span>
+            <span style="position: absolute; left: 10px; top: 0; height: 26px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: {{c.text}}; opacity: {{folderCopiedOpacity}}; transition: opacity 220ms ease;">
+              <span style="width: 18px; display: flex; justify-content: center;"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="{{accent}}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+              已拷贝文件夹路径
+            </span>
+          </button>
+          <button onClick="{{filesSec.toggle}}" aria-expanded="{{filesSec.expanded}}" aria-label="{{filesSec.label}}" style="flex-shrink: 0; width: 20px; height: 20px; margin-right: 4px; padding: 0; border: none; border-radius: 6px; background: transparent; color: {{c.secondary}}; display: flex; align-items: center; justify-content: center; opacity: {{filesSec.chevOpacity}}; transition: opacity 150ms ease; cursor: default;">
+            <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transform: rotate({{filesSec.rotate}}deg); transition: transform 220ms ease;"><path d="M9 5.5l6.5 6.5L9 18.5"></path></svg>
+          </button>
+        </div>
+        <div style="flex: {{filesSec.flex}}; min-height: 0; display: flex; flex-direction: column; overflow: hidden; opacity: {{filesSec.bodyOpacity}}; transition: {{sideTransition}}, opacity 180ms ease;">
+          <nav aria-label="文件夹里的文件" style="flex-grow: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 0 8px;">
+            <sc-for list="{{files}}" as="f" hint-placeholder-count="8">
+              <a href="#" aria-current="{{f.current}}" style="display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 5px 10px; border-radius: 8px; font-size: 12px; text-decoration: none; color: {{c.text}}; font-weight: {{f.weight}}; background: {{f.bg}};">
+                <span style="width: 18px; flex-shrink: 0; display: flex; justify-content: center;"><svg aria-hidden="true" width="11" height="13" viewBox="0 0 26 30" fill="none"><path d="M3.5 3.5A2.5 2.5 0 0 1 6 1h10l6.5 6.5v19A2.5 2.5 0 0 1 20 29H6a2.5 2.5 0 0 1-2.5-2.5z" fill="{{f.icon.page}}" stroke="{{f.icon.edge}}" stroke-width="1.8"></path><path d="M16 1v4a2.5 2.5 0 0 0 2.5 2.5h4" stroke="{{f.icon.edge}}" stroke-width="1.8"></path><rect x="3.5" y="15" width="19" height="9" fill="{{f.icon.band}}"></rect><text x="13" y="22.3" text-anchor="middle" font-family="-apple-system, 'SF Pro Text', sans-serif" font-size="7.5" font-weight="800" fill="#FFFFFF">{{f.icon.tag}}</text></svg></span>
+                <span style="flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{f.name}}</span>
+                <span style="font-size: 11px; font-weight: 400; color: {{c.secondary}}; white-space: nowrap;">{{f.time}}</span>
+              </a>
+            </sc-for>
+            <sc-if value="{{noFileMatch}}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 14px 10px; font-size: 12px; color: {{c.secondary}}; text-align: center;">没有匹配的文件</div>
+            </sc-if>
+          </nav>
+          <div style="flex-shrink: 0; display: flex; align-items: center; gap: 6px; height: 26px; margin: 12px 10px 10px; padding: 0 4px 0 9px; border-radius: 999px; background: {{c.codeBg}}; box-shadow: {{filterRing}};">
+            <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="{{c.secondary}}" stroke-width="2.2" stroke-linecap="round" style="flex-shrink: 0;"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path></svg>
+            <input type="text" aria-label="搜索文件" placeholder="搜索文件" value="{{fileFilter}}" onChange="{{onFileFilter}}" onFocus="{{filterFocus}}" onBlur="{{filterBlur}}" style="flex-grow: 1; min-width: 0; border: none; outline: none; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 12px; padding: 0;">
+          </div>
+        </div>
+      </aside>
+    </sc-if>
+
+    <main style="flex-grow: 1; min-width: 0; position: relative; display: flex; flex-direction: column;">
+      <header style="height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px;">
+        <sc-if value="{{noSidebar}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 8px; padding: 0 8px 0 4px;">
+            <button aria-label="关闭" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+            <button aria-label="最小化" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #FEBC2E; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+            <button aria-label="缩放" style="width: 12px; height: 12px; padding: 0; border: none; border-radius: 50%; background: #28C840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);"></button>
+          </div>
+        </sc-if>
+
+        <div style="display: flex; border-radius: 999px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);">
+          <button aria-label="显示或隐藏大纲" style="width: 40px; height: 36px; border: none; background: transparent; color: {{c.text}}; display: flex; align-items: center; justify-content: center; padding: 0;">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3.5"></rect><path d="M9.5 4.5v15"></path></svg>
+          </button>
+        </div>
+
+        <div style="position: relative; min-width: 0; z-index: 7;">
+          <button aria-haspopup="menu" aria-expanded="{{pathMenuExpanded}}" onClick="{{togglePathMenu}}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 8px; border: none; border-radius: 10px; background: {{titleBg}}; color: {{c.text}}; font-family: inherit; text-align: left; cursor: default;">
+            <span style="font-size: 13px; font-weight: 600;">README.md</span>
+            <span style="position: relative; display: block; height: 14px; width: 220px; font-size: 11px; line-height: 14px;">
+              <span style="position: absolute; left: 0; top: 0; white-space: nowrap; color: {{c.secondary}}; opacity: {{sub.path}}; transition: opacity 260ms ease;">~/Developer/personal/Folio</span>
+              <span style="position: absolute; left: 0; top: 0; white-space: nowrap; display: flex; align-items: center; gap: 5px; color: {{c.text}}; opacity: {{sub.updated}}; transform: translateY({{sub.updatedShift}}px); transition: opacity 260ms ease, transform 260ms ease;">
+                <span style="width: 6px; height: 6px; border-radius: 50%; background: {{accent}};"></span>
+                刚刚更新
+              </span>
+              <span style="position: absolute; left: 0; top: 0; white-space: nowrap; display: flex; align-items: center; gap: 4px; color: {{c.text}}; opacity: {{sub.copied}}; transform: translateY({{sub.copiedShift}}px); transition: opacity 260ms ease, transform 260ms ease;">
+                <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="{{accent}}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                {{sub.copiedLabel}}
+              </span>
+            </span>
+          </button>
+
+          <sc-if value="{{pathMenuOpen}}" hint-placeholder-val="{{ false }}">
+            <div role="menu" aria-label="文件路径" style="position: absolute; top: 48px; left: 0; width: 264px; box-sizing: border-box; padding: 5px; border-radius: 12px; background: {{c.popBg}}; box-shadow: {{c.popShadow}}; backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);">
+              <sc-for list="{{pathMenu}}" as="m" hint-placeholder-count="8">
+                <sc-if value="{{m.isSep}}" hint-placeholder-val="{{ false }}">
+                  <div role="separator" style="height: 0.5px; margin: 5px 10px; background: {{c.sep}};"></div>
+                </sc-if>
+                <sc-if value="{{m.isItem}}" hint-placeholder-val="{{ true }}">
+                  <button role="menuitem" onClick="{{m.run}}" onMouseEnter="{{m.hover}}" style="display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; box-sizing: border-box; padding: 0 10px; border: none; border-radius: 7px; background: {{m.bg}}; color: {{m.color}}; font-family: inherit; font-size: 13px; text-align: left; cursor: default;">
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; opacity: 0.85;"><path d="{{m.icon}}"></path></svg>
+                    <span style="flex-grow: 1; white-space: nowrap;">{{m.label}}</span>
+                    <span style="font-size: 12px; opacity: 0.6; white-space: nowrap;">{{m.key}}</span>
+                  </button>
+                </sc-if>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+
+        <div style="flex-grow: 1;"></div>
+
+        <sc-if value="{{searchOpen}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; align-items: center; gap: 6px; width: 250px; height: 36px; box-sizing: border-box; padding: 0 8px 0 12px; border-radius: 999px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="{{c.secondary}}" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path></svg>
+            <input ref="{{setInput}}" type="text" aria-label="在文档中搜索" placeholder="搜索" value="{{query}}" onChange="{{onQuery}}" onKeyDown="{{onKey}}" onFocus="{{onFocus}}" style="flex-grow: 1; min-width: 0; height: 28px; border: none; outline: none; background: transparent; color: {{c.text}}; font-family: inherit; font-size: 13px; padding: 0;">
+            <sc-if value="{{hasQuery}}" hint-placeholder-val="{{ true }}">
+              <span aria-label="{{countLabel}}" style="min-width: 22px; height: 20px; box-sizing: border-box; padding: 0 7px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; background: {{badge.bg}}; color: {{badge.color}};">{{badge.n}}</span>
+            </sc-if>
+          </div>
+          <button aria-label="关闭搜索" onClick="{{closeSearch}}" style="width: 36px; height: 36px; flex-shrink: 0; border: none; border-radius: 50%; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); color: {{c.text}}; display: flex; align-items: center; justify-content: center; padding: 0;">
+            <svg aria-hidden="true" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"></path></svg>
+          </button>
+        </sc-if>
+
+        <div style="display: flex; border-radius: 999px; background: {{c.glassBtn}}; box-shadow: {{c.glassShadow}}; backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);">
+          <sc-if value="{{searchClosed}}" hint-placeholder-val="{{ false }}">
+            <button aria-label="查找" onClick="{{openSearch}}" style="width: 40px; height: 36px; border: none; background: transparent; color: {{c.text}}; display: flex; align-items: center; justify-content: center; padding: 0;">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path></svg>
+            </button>
+          </sc-if>
+          <button aria-label="在编辑器中打开" style="width: 40px; height: 36px; border: none; background: transparent; color: {{c.text}}; display: flex; align-items: center; justify-content: center; padding: 0;">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5"></path><path d="M17.6 3.9a1.9 1.9 0 0 1 2.7 2.7L12.5 14.4l-3.5.9.9-3.5z"></path></svg>
+          </button>
+          <button aria-label="共享" style="width: 40px; height: 36px; border: none; background: transparent; color: {{c.text}}; display: flex; align-items: center; justify-content: center; padding: 0;">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11"></path><path d="M8.5 7L12 3.5 15.5 7"></path><path d="M9 10H7.5A2.5 2.5 0 0 0 5 12.5v5A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-5a2.5 2.5 0 0 0-2.5-2.5H15"></path></svg>
+          </button>
+        </div>
+      </header>
+
+      <sc-if value="{{showResults}}" hint-placeholder-val="{{ true }}">
+        <div role="listbox" aria-label="搜索结果" style="position: absolute; top: 58px; right: 148px; z-index: 5; width: 380px; box-sizing: border-box; padding: 6px; border-radius: 16px; display: flex; flex-direction: column; gap: 2px; background: {{c.popBg}}; box-shadow: {{c.popShadow}}; backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);">
+          <sc-for list="{{results}}" as="r" hint-placeholder-count="2">
+            <button role="option" aria-selected="{{r.selected}}" onClick="{{r.pick}}" onMouseEnter="{{r.hover}}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; box-sizing: border-box; text-align: left; padding: 8px 12px; border: none; border-radius: 10px; background: {{r.bg}}; color: {{c.text}}; font-family: inherit; cursor: default;">
+              <span style="font-size: 11px; color: {{c.secondary}};">{{r.section}}</span>
+              <span style="font-size: 13px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{{r.before}}<strong style="font-weight: 600; color: {{accent}};">{{r.match}}</strong>{{r.after}}</span>
+            </button>
+          </sc-for>
+          <sc-if value="{{noResults}}" hint-placeholder-val="{{ false }}">
+            <div style="padding: 14px 12px; font-size: 13px; color: {{c.secondary}};">没有找到“{{query}}”</div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <div ref="{{setScroller}}" style="flex-grow: 1; min-height: 0; overflow-y: auto;">
+        <div ref="{{setWrap}}" style="position: relative;">
+
+          <sc-if value="{{hasFlash}}" hint-placeholder-val="{{ false }}">
+            <div aria-hidden="true" style="position: absolute; left: {{flash.band.x}}px; top: {{flash.band.y}}px; width: {{flash.band.w}}px; height: {{flash.band.h}}px; pointer-events: none; opacity: {{flashOpacity}}; transition: {{flashTransition}};">
+              <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; clip-path: {{bandClip}}; -webkit-clip-path: {{bandClip}}; transition: {{bandTransition}};">
+                <sc-for list="{{flash.fills}}" as="f" hint-placeholder-count="1">
+                  <div style="position: absolute; left: {{f.x}}px; top: {{f.y}}px; width: {{f.w}}px; height: {{f.h}}px; border-radius: 7px; background: {{accentSoft}};"></div>
+                </sc-for>
+              </div>
+              <sc-for list="{{flash.lines}}" as="l" hint-placeholder-count="1">
+                <div style="position: absolute; left: {{l.x}}px; top: {{l.y}}px; width: {{l.w}}px; height: 5px; overflow: visible; clip-path: {{lineClip}}; -webkit-clip-path: {{lineClip}}; transition: {{lineTransition}};">
+                  <svg width="{{l.w}}" height="5" viewBox="{{l.vb}}" fill="none" style="display: block; overflow: visible;"><path d="{{l.d}}" stroke="{{accent}}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <article style="position: relative; max-width: 720px; margin: 0 auto; padding: 28px 48px 120px; font-size: 15px; line-height: 1.75;">
+            <h1 id="h-intro" style="margin: 0 0 12px; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em;">Folio</h1>
+            <p style="margin: 0 0 14px;">一个只做一件事的 macOS Markdown 阅读器：双击 <code style="font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: {{c.codeBg}};">.md</code> 文件，立即打开。</p>
+            <p style="margin: 0 0 14px;">基于 SwiftUI 与 WKWebView，渲染使用 <a href="https://github.com/markdown-it/markdown-it" style="color: {{accent}}; text-decoration: none;">markdown-it</a>，代码高亮与数学公式开箱即用。文件在磁盘上被修改时，窗口会自动刷新，并保持当前的滚动位置。</p>
+
+            <h2 id="h-install" style="margin: 36px 0 10px; font-size: 21px; line-height: 1.3; font-weight: 650;">安装</h2>
+            <ol style="margin: 0 0 14px; padding-left: 22px;">
+              <li style="padding-left: 4px;">克隆仓库，用 Xcode 打开 <code style="font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: {{c.codeBg}};">Folio.xcodeproj</code></li>
+              <li style="padding-left: 4px;">选择 <strong style="font-weight: 600;">Product › Archive</strong>，导出到「应用程序」文件夹</li>
+              <li style="padding-left: 4px;">在 Finder 中对任意 <code style="font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: {{c.codeBg}};">.md</code> 文件「显示简介」，打开方式选 Folio，点「全部更改」</li>
+            </ol>
+
+            <h2 id="h-watch" style="margin: 36px 0 10px; font-size: 21px; line-height: 1.3; font-weight: 650;">文件监听</h2>
+            <p style="margin: 0 0 14px;">通过 <code style="font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: {{c.codeBg}};">DispatchSource</code> 监听文件描述符，写入完成后重新渲染：</p>
+            <div style="position: relative; margin: 0 0 18px; border-radius: 12px; background: {{c.codeBg}};">
+              <div style="position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 4px;">
+                <span style="font-size: 11px; color: {{c.secondary}}; padding-right: 2px;">swift</span>
+                <button aria-label="拷贝代码" style="width: 28px; height: 28px; border: none; border-radius: 7px; background: transparent; color: {{c.secondary}}; display: flex; align-items: center; justify-content: center; padding: 0;">
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"></rect><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"></path></svg>
+                </button>
+              </div>
+<pre style="margin: 0; padding: 16px 18px; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.65; white-space: pre; overflow: hidden;"><span style="color: {{c.kw}};">let</span> source = <span style="color: {{c.type}};">DispatchSource</span>.makeFileSystemObjectSource(
+    fileDescriptor: fd,
+    eventMask: [.write, .rename],
+    queue: .main
+)
+source.setEventHandler { [<span style="color: {{c.kw}};">weak self</span>] <span style="color: {{c.kw}};">in</span>
+    <span style="color: {{c.kw}};">self</span>?.reload(preservingScroll: <span style="color: {{c.kw}};">true</span>)
+}
+<span style="color: {{c.com}};">// 关闭窗口时 cancel()，释放文件描述符</span>
+source.resume()</pre>
+            </div>
+
+            <h2 id="h-keys" style="margin: 36px 0 12px; font-size: 21px; line-height: 1.3; font-weight: 650;">快捷键</h2>
+            <div style="margin: 0 0 18px; border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 0.5px {{c.sep}};">
+              <table style="width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5;">
+                <thead>
+                  <tr style="background: {{c.codeBg}};">
+                    <th style="text-align: left; font-weight: 600; padding: 9px 16px;">操作</th>
+                    <th style="text-align: left; font-weight: 600; padding: 9px 16px; width: 160px;">快捷键</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}};">在编辑器中打开</td><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}}; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px;">⌘E</td></tr>
+                  <tr><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}};">在文档中搜索</td><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}}; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px;">⌘F</td></tr>
+                  <tr><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}};">显示或隐藏大纲</td><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}}; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px;">⌃⌘S</td></tr>
+                  <tr><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}};">拷贝文件路径</td><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}}; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px;">⌥⌘C</td></tr>
+                  <tr><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}};">共享</td><td style="padding: 9px 16px; border-top: 0.5px solid {{c.sep}}; font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 13px;">⇧⌘S</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <blockquote style="margin: 0 0 18px; padding: 12px 16px; border-radius: 12px; background: {{c.quoteBg}}; color: {{c.secondary}};">Folio 不提供编辑功能。需要修改时按 ⌘E，会用你设定的外部编辑器打开当前文件。</blockquote>
+
+            <h2 id="h-road" style="margin: 36px 0 10px; font-size: 21px; line-height: 1.3; font-weight: 650;">路线图</h2>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <label style="display: flex; align-items: center; gap: 10px;"><input type="checkbox" checked="{{yes}}" disabled="{{yes}}" readonly="{{yes}}" style="width: 15px; height: 15px; margin: 0; accent-color: {{accent}};"> GitHub 风格渲染</label>
+              <label style="display: flex; align-items: center; gap: 10px;"><input type="checkbox" checked="{{yes}}" disabled="{{yes}}" readonly="{{yes}}" style="width: 15px; height: 15px; margin: 0; accent-color: {{accent}};"> 文件改动自动刷新</label>
+              <label style="display: flex; align-items: center; gap: 10px;"><input type="checkbox" checked="{{yes}}" disabled="{{yes}}" readonly="{{yes}}" style="width: 15px; height: 15px; margin: 0; accent-color: {{accent}};"> 文档内搜索与跳转高亮</label>
+              <label style="display: flex; align-items: center; gap: 10px;"><input type="checkbox" disabled="{{yes}}" style="width: 15px; height: 15px; margin: 0; accent-color: {{accent}};"> Mermaid 图表</label>
+              <label style="display: flex; align-items: center; gap: 10px;"><input type="checkbox" disabled="{{yes}}" style="width: 15px; height: 15px; margin: 0; accent-color: {{accent}};"> 纯文本、代码与日志文件</label>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <sc-if value="{{pathMenuOpen}}" hint-placeholder-val="{{ false }}">
+        <div aria-hidden="true" onClick="{{closePathMenu}}" style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 6;"></div>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"section":"外观"},"glass":{"editor":"range","default":100,"min":0,"max":100,"step":1,"unit":"%","section":"外观"},"showSidebar":{"editor":"boolean","default":true,"section":"布局"},"accent":{"editor":"color","default":"#34C759","options":["#007AFF","#AF52DE","#FF9500","#34C759"],"section":"外观"},"$preview":{"width":1440,"height":900}}'>
+// Highlight timing in ms: wait for the scroll, band sweep, underline draw (starts once the band is full), hold, fade.
+const FLASH = { wait: 340, band: 320, line: 380, hold: 1000, fade: 450 };
+const FILE_PATH = '/Users/wadorudi/Developer/personal/Folio/README.md';
+const FOLDER_PATH = '/Users/wadorudi/Developer/personal/Folio';
+// The sidebar lists every openable file in the folder, newest change first. How many rows show depends only on
+// the height the files section gets (drag the divider); there is no fixed "recent N".
+const RECENT_FILES = [['PLAN.md', '刚刚'], ['README.md', '2 分钟'], ['Reader.swift', '15 分钟'], ['build.log', '1 小时'], ['convert.py', '9:40'], ['config.json', '昨天']];
+// The real app asks the system for each file's type icon (NSWorkspace icon(for: UTType)), so it matches
+// QSpace Pro / Finder. These are stand-ins: a page with a colored band and a short tag per type.
+const TYPE_ICONS = {
+  md: ['#5E5CE6', 'M'], swift: ['#F05138', 'S'], py: ['#3776AB', 'PY'], js: ['#D4A800', 'JS'],
+  json: ['#8E6E4E', '{}'], css: ['#AF52DE', '#'], sh: ['#3A3A3C', '$'], log: ['#8E8E93', ''],
+  plist: ['#6E6E73', ''], csv: ['#28A745', ''], resolved: ['#6E6E73', '']
+};
+const OLDER_TIMES = ['昨天', '周二', '周二', '周一', '10月18日', '10月17日', '10月15日', '10月12日', '10月9日', '10月3日', '9月28日',
+  '9月21日', '9月14日', '9月2日', '8月20日', '8月7日', '7月30日', '7月11日', '6月24日', '5月30日', '4月18日', '3月2日'];
+const FILES_MIN_H = 130; // about three rows plus the filter field
+const FILES_DEFAULT_H = 250;
+const ALL_FILES = [
+  'AGENTS.md', 'api.md', 'build.log', 'CHANGELOG.md', 'CLAUDE.md', 'config.json', 'CONTRIBUTING.md',
+  'convert.py', 'crash-1020.log', 'crash-1021.log', 'entitlements.plist', 'export.csv', 'highlight.css',
+  'Info.plist', 'LICENSE', 'Makefile', 'notes.txt', 'Package.resolved', 'Package.swift', 'PLAN.md',
+  'README.md', 'Reader.swift', 'release-notes.md', 'renderer.js', 'SECURITY.md', 'setup.sh', 'style.css', 'TODO.md'
+];
+const FILES = RECENT_FILES.concat(
+  ALL_FILES.filter((n) => !RECENT_FILES.some(([r]) => r === n)).map((n, i) => [n, OLDER_TIMES[i] || '更早'])
+);
+const ICON = {
+  copy: 'M8.5 8.5h10a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 7 19V10a1.5 1.5 0 0 1 1.5-1.5zM16.5 8.5V5.5A1.5 1.5 0 0 0 15 4H5.5A1.5 1.5 0 0 0 4 5.5V15a1.5 1.5 0 0 0 1.5 1.5H7',
+  name: 'M7 3.5h6.5L18.5 8.5v10.5A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM9 13h6M9 16.5h4',
+  folder: 'M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z',
+  reveal: 'M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5zM10 14.5h5M13 12l2.5 2.5L13 17'
+};
+// Copy actions put the text on the clipboard and say so in the subtitle; folder rows only close the menu here.
+const PATH_MENU = [
+  { label: '拷贝路径', key: '⌥⌘C', icon: ICON.copy, copy: FILE_PATH, done: '已拷贝路径' },
+  { label: '拷贝文件名', key: '', icon: ICON.name, copy: 'README.md', done: '已拷贝文件名' },
+  { label: '拷贝所在文件夹的路径', key: '', icon: ICON.folder, copy: '/Users/wadorudi/Developer/personal/Folio', done: '已拷贝文件夹路径' },
+  { sep: true },
+  { label: '在 QSpace Pro 中显示', key: '⇧⌘R', icon: ICON.reveal },
+  { sep: true },
+  { label: 'Folio', key: '', icon: ICON.folder },
+  { label: 'personal', key: '', icon: ICON.folder },
+  { label: 'Developer', key: '', icon: ICON.folder },
+  { label: 'wadorudi', key: '', icon: ICON.folder }
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      searchOpen: true, query: '自动刷新', results: [], sel: 0, showResults: true, flash: null, flashPhase: 0,
+      sub: 'path', copiedLabel: '已拷贝路径', pathMenu: false, menuHover: -1,
+      fileFilter: '', filterFocused: false,
+      collapsed: { files: false }, hoverSec: '',
+      filesH: FILES_DEFAULT_H, resizing: false, splitHover: false
+    };
+    this.setAside = (el) => { this.asideEl = el; };
+    this.splitEnter = () => this.setState({ splitHover: true });
+    this.splitLeave = () => this.setState({ splitHover: false });
+    this.startResize = (e) => {
+      const el = this.asideEl;
+      if (!el) return;
+      e.preventDefault();
+      // The canvas may scale the board, so convert screen pixels back to board pixels.
+      const scale = el.getBoundingClientRect().height / el.offsetHeight || 1;
+      // The outline has no header of its own; dragging the divider up is how it gives its space away.
+      const y0 = e.clientY, h0 = this.state.filesH, max = el.offsetHeight - 110;
+      const move = (ev) => this.setState({ filesH: Math.round(Math.max(FILES_MIN_H, Math.min(max, h0 - (ev.clientY - y0) / scale))) });
+      const up = () => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        this.setState({ resizing: false });
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      this.setState({ resizing: true });
+    };
+    this.toggleSec = (k) => this.setState({ collapsed: { ...this.state.collapsed, [k]: !this.state.collapsed[k] } });
+    this.secVals = (k, name) => {
+      const st = this.state;
+      const shut = st.collapsed[k];
+      return {
+        enter: () => { if (st.hoverSec !== k) this.setState({ hoverSec: k }); },
+        leave: () => this.setState({ hoverSec: '' }),
+        toggle: () => this.toggleSec(k),
+        expanded: shut ? 'false' : 'true',
+        label: (shut ? '展开' : '收起') + name,
+        // macOS sidebars hide the disclosure chevron until hover; keep it visible while collapsed so the way back is obvious.
+        chevOpacity: st.hoverSec === k ? 1 : shut ? 0.55 : 0,
+        rotate: shut ? 0 : 90,
+        bodyOpacity: shut ? 0 : 1
+      };
+    };
+    this.onFileFilter = (e) => this.setState({ fileFilter: e.target.value });
+    this.clearFileFilter = () => this.setState({ fileFilter: '' });
+    this.filterFocus = () => this.setState({ filterFocused: true });
+    this.filterBlur = () => this.setState({ filterFocused: false });
+    this.matches = [];
+    this.flashTimers = [];
+    this.subTimers = [];
+    this.togglePathMenu = () => this.setState({ pathMenu: !this.state.pathMenu, menuHover: -1, showResults: false });
+    this.closePathMenu = () => this.setState({ pathMenu: false });
+    this.copyFolder = () => {
+      try { navigator.clipboard.writeText(FOLDER_PATH); } catch (e) { /* the canvas may block clipboard access */ }
+      clearTimeout(this.folderTimer);
+      this.setState({ folderCopied: true });
+      this.folderTimer = setTimeout(() => this.setState({ folderCopied: false }), 1600);
+    };
+    this.setScroller = (el) => { this.scroller = el; };
+    this.setWrap = (el) => { this.wrap = el; };
+    this.setInput = (el) => { this.inputEl = el; };
+    this.onQuery = (e) => {
+      const q = e.target.value;
+      this.setState({ query: q, results: this.search(q), sel: 0, showResults: q.trim() !== '' });
+    };
+    this.onFocus = () => { if (this.state.query.trim()) this.setState({ showResults: true }); };
+    this.onKey = (e) => {
+      const n = this.state.results.length;
+      if (e.key === 'ArrowDown' && n) { e.preventDefault(); this.setState({ sel: (this.state.sel + 1) % n, showResults: true }); }
+      else if (e.key === 'ArrowUp' && n) { e.preventDefault(); this.setState({ sel: (this.state.sel - 1 + n) % n, showResults: true }); }
+      else if (e.key === 'Enter' && n) { e.preventDefault(); this.pick(this.state.sel); }
+      else if (e.key === 'Escape') { e.preventDefault(); this.closeSearch(); }
+    };
+    this.openSearch = () => {
+      this.setState({ searchOpen: true, showResults: this.state.query.trim() !== '' });
+      setTimeout(() => { if (this.inputEl) this.inputEl.focus(); }, 0);
+    };
+    this.closeSearch = () => { this.setState({ searchOpen: false, showResults: false }); };
+  }
+
+  componentDidMount() {
+    this.setState({ results: this.search(this.state.query) });
+    // Simulates a write from another app shortly after opening, to show the update notice.
+    this.subTimers.push(setTimeout(() => this.showSub('updated', '', 3500), 1500));
+  }
+
+  componentWillUnmount() {
+    this.clearFlashTimers();
+    this.subTimers.forEach((t) => clearTimeout(t));
+    clearTimeout(this.folderTimer);
+  }
+
+  // Swaps the path line under the title for a short status, then swaps it back.
+  showSub(kind, label, ms) {
+    this.subTimers.forEach((t) => clearTimeout(t));
+    this.setState({ sub: kind, copiedLabel: label || this.state.copiedLabel });
+    this.subTimers = [setTimeout(() => this.setState({ sub: 'path' }), ms)];
+  }
+
+  runMenu(item) {
+    this.setState({ pathMenu: false });
+    if (!item.copy) return;
+    try { navigator.clipboard.writeText(item.copy); } catch (e) { /* the canvas may block clipboard access */ }
+    this.showSub('copied', item.done, 1800);
+  }
+
+  clearFlashTimers() {
+    (this.flashTimers || []).forEach((t) => clearTimeout(t));
+    this.flashTimers = [];
+  }
+
+  // Phase 0: parked hidden; 1: band sweeps in, then the underline draws; 2: fade out; then removed.
+  runFlash() {
+    this.clearFlashTimers();
+    const t = FLASH;
+    const shown = t.wait + t.band + t.line + t.hold;
+    this.flashTimers = [
+      setTimeout(() => this.setState({ flashPhase: 1 }), t.wait),
+      setTimeout(() => this.setState({ flashPhase: 2 }), shown),
+      setTimeout(() => this.setState({ flash: null, flashPhase: 0 }), shown + t.fade + 50)
+    ];
+  }
+
+  // Walks the article's text nodes; keeps live node refs in this.matches, returns plain rows for the list.
+  search(q) {
+    this.matches = [];
+    const needle = (q || '').trim().toLowerCase();
+    const root = this.wrap && this.wrap.querySelector('article');
+    if (!needle || !root) return [];
+    const doc = root.ownerDocument;
+    const heads = Array.from(root.querySelectorAll('h1, h2'));
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const clean = (s) => s.replace(/\s+/g, ' ');
+    let node;
+    while ((node = walker.nextNode()) && this.matches.length < 20) {
+      const text = node.nodeValue;
+      const low = text.toLowerCase();
+      let i = low.indexOf(needle);
+      while (i !== -1 && this.matches.length < 20) {
+        let section = '';
+        for (const h of heads) if (h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) section = h.textContent;
+        const end = i + needle.length;
+        const s = Math.max(0, i - 14);
+        this.matches.push({
+          node, offset: i, len: needle.length, section,
+          before: (s > 0 ? '…' : '') + clean(text.slice(s, i)),
+          match: text.slice(i, end),
+          after: clean(text.slice(end, end + 28)) + (end + 28 < text.length ? '…' : '')
+        });
+        i = low.indexOf(needle, end);
+      }
+    }
+    return this.matches.map(({ section, before, match, after }) => ({ section, before, match, after }));
+  }
+
+  pick(i) {
+    const m = this.matches[i];
+    if (!m || !this.wrap || !this.scroller) return;
+    const range = m.node.ownerDocument.createRange();
+    range.setStart(m.node, m.offset);
+    range.setEnd(m.node, m.offset + m.len);
+    const wr = this.wrap.getBoundingClientRect();
+    const k = (wr.width / this.wrap.offsetWidth) || 1; // the canvas may draw the artboard scaled
+    const rects = Array.from(range.getClientRects()).map((r) => ({
+      x: (r.left - wr.left) / k, y: (r.top - wr.top) / k, w: r.width / k, h: r.height / k
+    }));
+    if (!rects.length) return;
+    const block = m.node.parentElement.closest('p, li, pre, tr, blockquote, label, h1, h2') || m.node.parentElement;
+    const doc = m.node.ownerDocument;
+    const textRects = [];
+    const tw = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    let tn;
+    // Measure only the visible runs, so code indentation and line breaks don't widen the band.
+    const runRe = /\S+(?:[ \t　]+\S+)*/g;
+    while ((tn = tw.nextNode())) {
+      const text = tn.nodeValue;
+      let run;
+      runRe.lastIndex = 0;
+      while ((run = runRe.exec(text))) {
+        const tr = doc.createRange();
+        tr.setStart(tn, run.index);
+        tr.setEnd(tn, run.index + run[0].length);
+        Array.from(tr.getClientRects()).forEach((r) => {
+          if (r.width > 0) textRects.push({ x: (r.left - wr.left) / k, y: (r.top - wr.top) / k, w: r.width / k, h: r.height / k });
+        });
+      }
+    }
+    // One band per visual line the match sits on, spanning only that line's text.
+    const rows = rects.map((mr) => {
+      const mid = mr.y + mr.h / 2;
+      const same = textRects.filter((r) => r.y <= mid && r.y + r.h >= mid);
+      const left = Math.min(mr.x, ...same.map((r) => r.x));
+      const right = Math.max(mr.x + mr.w, ...same.map((r) => r.x + r.w));
+      return { x: left - 8, y: mr.y - 4, w: right - left + 16, h: mr.h + 8 };
+    });
+    const bx = Math.min(...rows.map((r) => r.x));
+    const by = Math.min(...rows.map((r) => r.y));
+    const band = {
+      x: Math.round(bx), y: Math.round(by),
+      w: Math.round(Math.max(...rows.map((r) => r.x + r.w)) - bx),
+      h: Math.round(Math.max(...rows.map((r) => r.y + r.h)) - by)
+    };
+    const fills = rows.map((r) => ({ x: Math.round(r.x - band.x), y: Math.round(r.y - band.y), w: Math.round(r.w), h: Math.round(r.h) }));
+    const wave = (w) => {
+      let d = 'M0 2.5';
+      for (let x = 0, up = true; x < w; x += 3, up = !up) d += ' q1.5 ' + (up ? '-2.2' : '2.2') + ' 3 0';
+      return d;
+    };
+    const lines = rects.map((r) => {
+      const w = Math.max(6, Math.round(r.w));
+      return { x: Math.round(r.x - band.x), y: Math.round(r.y + r.h - band.y), w, vb: '0 0 ' + w + ' 5', d: wave(w) };
+    });
+    this.scroller.scrollTo({ top: Math.max(0, band.y - this.scroller.clientHeight * 0.35), behavior: 'smooth' });
+    this.setState({ flash: { band, fills, lines }, flashPhase: 0, sel: i, showResults: false });
+    this.runFlash();
+  }
+
+  renderVals() {
+    const dark = !!this.props.dark;
+    const g = Math.max(0, Math.min(100, this.props.glass ?? 45)) / 100;
+    const showSidebar = this.props.showSidebar ?? true;
+    const accent = this.props.accent ?? (dark ? '#0A84FF' : '#007AFF');
+    const blur = Math.round(24 + 36 * g);
+    const a = (v) => Math.max(0, Math.min(1, v)).toFixed(3);
+    const hexA = (hex, al) => {
+      const h = String(hex).replace('#', '');
+      const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6);
+      const n = parseInt(f, 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + al + ')';
+    };
+    const c = dark ? {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #2D4F95 0%, rgba(45,79,149,0) 70%), radial-gradient(45% 55% at 88% 22%, #6E3A72 0%, rgba(110,58,114,0) 70%), radial-gradient(65% 60% at 62% 100%, #1E5F5B 0%, rgba(30,95,91,0) 70%), #0D111C',
+      docBg: 'rgba(30,30,32,' + a(0.97 - 0.55 * g) + ')',
+      sideBg: 'rgba(52,52,56,' + a(0.82 - 0.55 * g) + ')',
+      filter: 'blur(' + blur + 'px) saturate(150%)',
+      glassBtn: 'rgba(255,255,255,0.09)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.3)',
+      fieldShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.2), 0 0 0 0.5px rgba(0,0,0,0.55), 0 0 0 3px ' + hexA(accent, 0.45) + ', 0 2px 10px rgba(0,0,0,0.3)',
+      popBg: 'rgba(44,44,48,0.82)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.18), 0 0 0 0.5px rgba(0,0,0,0.6), 0 18px 50px rgba(0,0,0,0.5)',
+      windowShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), 0 0 0 1px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.55)',
+      text: '#F5F5F7', secondary: '#A1A1A6',
+      sep: 'rgba(255,255,255,0.13)', selection: 'rgba(255,255,255,0.1)',
+      codeBg: 'rgba(255,255,255,0.065)', quoteBg: 'rgba(255,255,255,0.05)',
+      kw: '#FF7AB2', type: '#6BDFFF', com: '#8A99A6'
+    } : {
+      wallpaper: 'radial-gradient(55% 65% at 12% 18%, #93C2FF 0%, rgba(147,194,255,0) 70%), radial-gradient(45% 55% at 88% 22%, #FFC9A6 0%, rgba(255,201,166,0) 70%), radial-gradient(65% 60% at 62% 100%, #A6E3D3 0%, rgba(166,227,211,0) 70%), #E8EDF5',
+      docBg: 'rgba(255,255,255,' + a(0.97 - 0.5 * g) + ')',
+      sideBg: 'rgba(244,244,247,' + a(0.86 - 0.52 * g) + ')',
+      filter: 'blur(' + blur + 'px) saturate(180%)',
+      glassBtn: 'rgba(255,255,255,0.62)',
+      glassShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 2px 10px rgba(0,0,0,0.06)',
+      fieldShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.09), 0 0 0 3px ' + hexA(accent, 0.35) + ', 0 2px 10px rgba(0,0,0,0.06)',
+      popBg: 'rgba(250,250,252,0.86)',
+      popShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.95), 0 0 0 0.5px rgba(0,0,0,0.1), 0 18px 50px rgba(20,30,60,0.2)',
+      windowShadow: '0 0 0 0.5px rgba(0,0,0,0.16), 0 28px 80px rgba(20,30,60,0.22)',
+      text: '#1D1D1F', secondary: '#6E6E73',
+      sep: 'rgba(0,0,0,0.1)', selection: 'rgba(0,0,0,0.065)',
+      codeBg: 'rgba(0,0,0,0.045)', quoteBg: 'rgba(0,0,0,0.035)',
+      kw: '#9B2393', type: '#0B4F79', com: '#5D6C79'
+    };
+    const st = this.state;
+    const n = st.results.length;
+    const results = st.results.map((r, i) => ({
+      ...r,
+      selected: i === st.sel ? 'true' : 'false',
+      bg: i === st.sel ? c.selection : 'transparent',
+      pick: () => this.pick(i),
+      hover: () => { if (st.sel !== i) this.setState({ sel: i }); }
+    }));
+    const hasQuery = st.query.trim() !== '';
+    // Sidebar split: outline takes the rest, files get filesH; collapsing files gives the outline everything.
+    const shutF = st.collapsed.files;
+    const fq = st.fileFilter.trim().toLowerCase();
+    const files = FILES
+      .filter(([name]) => !fq || name.toLowerCase().includes(fq))
+      .map(([name, time]) => ({
+        icon: (() => {
+          const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+          const t = TYPE_ICONS[ext];
+          return {
+            page: dark ? 'rgba(255,255,255,0.14)' : '#FFFFFF',
+            edge: dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.32)',
+            band: t ? t[0] : 'transparent', tag: t ? t[1] : ''
+          };
+        })(),
+        name, time, current: name === 'README.md' ? 'true' : 'false',
+        weight: name === 'README.md' ? 600 : 400, bg: name === 'README.md' ? c.selection : 'transparent'
+      }));
+    const sideVals = {
+      setAside: this.setAside, startResize: this.startResize, splitEnter: this.splitEnter, splitLeave: this.splitLeave,
+      filesSec: { ...this.secVals('files', '文件'), flex: shutF ? '0 0 0px' : '0 0 ' + st.filesH + 'px' },
+      sideTransition: st.resizing ? 'flex 0ms' : 'flex 260ms cubic-bezier(0.3, 0, 0.2, 1)',
+      canResize: !shutF,
+      splitLine: st.resizing || st.splitHover ? hexA(accent, 0.7) : c.sep,
+      files, noFileMatch: files.length === 0,
+      fileFilter: st.fileFilter, onFileFilter: this.onFileFilter, clearFileFilter: this.clearFileFilter,
+      filterFocus: this.filterFocus, filterBlur: this.filterBlur,
+      hasFileFilter: fq !== '', fileMatchCount: String(files.length),
+      filterRing: st.filterFocused ? '0 0 0 2px ' + hexA(accent, dark ? 0.5 : 0.4) : 'none',
+      clearXColor: dark ? '#1E1E20' : '#FFFFFF'
+    };
+    return {
+      c, accent, showSidebar, noSidebar: !showSidebar, yes: true,
+      accentSoft: hexA(accent, dark ? 0.26 : 0.16),
+      searchOpen: st.searchOpen, searchClosed: !st.searchOpen,
+      query: st.query, onQuery: this.onQuery, onKey: this.onKey, onFocus: this.onFocus,
+      openSearch: this.openSearch, closeSearch: this.closeSearch,
+      setInput: this.setInput, setScroller: this.setScroller, setWrap: this.setWrap,
+      flashOpacity: st.flashPhase === 1 ? 1 : 0,
+      flashTransition: st.flashPhase === 1 ? 'opacity 180ms ease-out'
+        : st.flashPhase === 2 ? 'opacity ' + FLASH.fade + 'ms ease-in' : 'none',
+      bandClip: st.flashPhase === 0 ? 'inset(0 100% 0 0)' : 'inset(0 0% 0 0)',
+      bandTransition: st.flashPhase === 1
+        ? 'clip-path ' + FLASH.band + 'ms cubic-bezier(0.2, 0.75, 0.3, 1), -webkit-clip-path ' + FLASH.band + 'ms cubic-bezier(0.2, 0.75, 0.3, 1)' : 'none',
+      lineClip: st.flashPhase === 0 ? 'inset(-4px 100% -4px 0)' : 'inset(-4px 0% -4px 0)',
+      lineTransition: st.flashPhase === 1
+        ? 'clip-path ' + FLASH.line + 'ms cubic-bezier(0.45, 0, 0.25, 1) ' + FLASH.band + 'ms, -webkit-clip-path ' + FLASH.line + 'ms cubic-bezier(0.45, 0, 0.25, 1) ' + FLASH.band + 'ms' : 'none',
+      countLabel: hasQuery ? (n ? n + ' 个结果' : '无结果') : '',
+      hasQuery,
+      folderPath: FOLDER_PATH, copyFolder: this.copyFolder,
+      folderNameOpacity: st.folderCopied ? 0 : 1, folderCopiedOpacity: st.folderCopied ? 1 : 0,
+      badge: {
+        n: String(n),
+        bg: n ? hexA(accent, dark ? 0.28 : 0.16) : (dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'),
+        color: n ? (dark ? '#FFFFFF' : accent) : c.secondary
+      },
+      showResults: st.searchOpen && st.showResults && hasQuery,
+      results, noResults: hasQuery && n === 0,
+      sub: {
+        path: st.sub === 'path' ? 1 : 0,
+        updated: st.sub === 'updated' ? 1 : 0, updatedShift: st.sub === 'updated' ? 0 : 4,
+        copied: st.sub === 'copied' ? 1 : 0, copiedShift: st.sub === 'copied' ? 0 : 4,
+        copiedLabel: st.copiedLabel
+      },
+      pathMenuOpen: st.pathMenu, pathMenuExpanded: st.pathMenu ? 'true' : 'false',
+      togglePathMenu: this.togglePathMenu, closePathMenu: this.closePathMenu,
+      titleBg: st.pathMenu ? c.selection : 'transparent',
+      pathMenu: PATH_MENU.map((m, i) => {
+        const on = !m.sep && st.menuHover === i;
+        return {
+          isSep: !!m.sep, isItem: !m.sep,
+          label: m.label || '', key: m.key || '', icon: m.icon || '',
+          bg: on ? accent : 'transparent', color: on ? '#FFFFFF' : c.text,
+          run: () => this.runMenu(m),
+          hover: () => { if (st.menuHover !== i) this.setState({ menuHover: i }); }
+        };
+      }),
+      ...sideVals,
+      hasFlash: !!st.flash,
+      flash: st.flash || { band: { x: 0, y: 0, w: 0, h: 0 }, fills: [], lines: [] }
+    };
+  }
+}
+</script>
+</body>
+</html>
