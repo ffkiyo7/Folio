@@ -182,7 +182,9 @@ struct LauncherView: View {
             .foregroundStyle(.secondary)
         }
         .frame(width: 600)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        // A plain material, not Liquid Glass: glass draws a light rim along its edge, which read as an outline.
+        .background(SidebarMaterial(material: .popover))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .tint(accent.color)
         .onAppear { focused = true }
         .accessibilityLabel("打开最近的文件夹")
