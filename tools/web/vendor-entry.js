@@ -1,4 +1,5 @@
-// Everything the renderer needs from npm, exposed on one global so renderer.js stays plain, unbundled JS.
+// Everything the renderer needs from npm, exposed on one global. Kept apart from the renderer's own bundle so
+// the committed renderer.js stays readable and only changes when src/ does.
 import MarkdownIt from 'markdown-it';
 import footnote from 'markdown-it-footnote';
 import taskLists from 'markdown-it-task-lists';

@@ -151,6 +151,12 @@ extension URL {
     var isDirectory: Bool {
         (try? resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
     }
+
+    /// Whether `other` is this folder or somewhere inside it.
+    nonisolated func contains(_ other: URL) -> Bool {
+        let base = path.hasSuffix("/") ? path : path + "/"
+        return other.path == path || other.path.hasPrefix(base)
+    }
 }
 
 /// Menu items that run a closure, for menus built in code. The item keeps its target alive.

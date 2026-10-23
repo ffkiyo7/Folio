@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// ⇧⌘F: full-text search across the folder (FolderSearch board). Replaces the sidebar while open; picking a hit
-/// opens the file and marks the hit the same way as in-document search.
+/// ⇧⌘F: full-text search across the window's folder, subfolders included (FolderSearch board). Replaces the sidebar
+/// while open; picking a hit opens the file and marks the hit the same way as in-document search.
 @Observable
 final class FolderSearch {
     struct Hit: Identifiable, Hashable, Sendable {
@@ -16,6 +16,8 @@ final class FolderSearch {
     struct Group: Identifiable, Sendable {
         var id: URL { url }
         let url: URL
+        /// From the folder searched.
+        let path: String
         let hits: [Hit]
     }
 
@@ -25,15 +27,19 @@ final class FolderSearch {
     private(set) var groups: [Group] = []
     private(set) var searching = false
     var current: (url: URL, line: Int)?
-    let folder: FolderModel
+    let root: URL
     /// Bumped to move keyboard focus into the field.
     private(set) var focusRequest = 0
 
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Built by the first search, then kept while the search is open.
+    @ObservationIgnored private var files: [IndexedFile]?
 
-    init(folder: FolderModel) {
-        self.folder = folder
+    init(root: URL) {
+        self.root = root
     }
+
+    var name: String { FileManager.default.displayName(atPath: root.path) }
 
     func focus() { focusRequest += 1 }
 
@@ -54,22 +60,31 @@ final class FolderSearch {
             return
         }
         searching = true
-        let urls = folder.files.map(\.url)
+        let root = root
+        let known = files
         task = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
-            let found = await Task.detached(priority: .userInitiated) { Self.search(q, in: urls) }.value
-            guard !Task.isCancelled, let self, q == self.query else { return }
+            let work = Task.detached(priority: .userInitiated) { () -> ([IndexedFile], [Group]) in
+                let files = known ?? FileIndex.files(in: root)
+                return (files, Self.search(q, in: files))
+            }
+            // A newer query cancels this one, and with it the search still running.
+            let (files, found) = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard let self else { return }
+            if self.files == nil { self.files = files }
+            guard !Task.isCancelled, q == self.query else { return }
             self.groups = found
             self.searching = false
         }
     }
 
-    nonisolated static func search(_ query: String, in urls: [URL], maxTotal: Int = 2000) -> [Group] {
+    nonisolated static func search(_ query: String, in files: [IndexedFile], maxTotal: Int = 2000) -> [Group] {
         var groups: [Group] = []
         var total = 0
-        for url in urls {
+        for file in files {
             if Task.isCancelled || total >= maxTotal { break }
+            let url = file.url
             guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 5_000_000,
                   case .text(let loaded) = TextLoader.load(url, forceText: false) else { continue }
             let isMarkdown = FileKind(url: url).isMarkdown
@@ -94,7 +109,7 @@ final class FolderSearch {
                 total += 1
                 if hits.count >= 200 || total >= maxTotal { stop = true }
             }
-            if !hits.isEmpty { groups.append(Group(url: url, hits: hits)) }
+            if !hits.isEmpty { groups.append(Group(url: url, path: file.relativePath, hits: hits)) }
         }
         return groups
     }
@@ -114,7 +129,7 @@ struct FolderSearchView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
-                TextField("在 \(search.folder.name) 中搜索", text: $search.query)
+                TextField("在 \(search.name) 中搜索", text: $search.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .focused($focused)
@@ -158,7 +173,7 @@ struct FolderSearchView: View {
             Image(nsImage: FileIcons.icon(for: group.url))
                 .resizable()
                 .frame(width: 16, height: 16)
-            Text(group.url.lastPathComponent)
+            Text(group.path)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)

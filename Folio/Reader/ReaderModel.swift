@@ -3,18 +3,12 @@ import Observation
 import SwiftUI
 import WebKit
 
-/// One reading window: a folder, the file open in it, and what the reader shows.
+/// One reading window: a folder and one to four panes side by side, each showing a file (Pane). The header,
+/// sidebar and menu commands act on the focused pane. Features that come and go (⌘F, ⌘P, ⇧⌘F) are their own
+/// objects hung off the window or the pane.
 @Observable
 final class ReaderModel {
-    enum Content: Equatable {
-        case loading
-        case text
-        case empty
-        case binary
-        case failed(String)
-        /// A folder window whose folder has nothing to open.
-        case noFile
-    }
+    typealias Content = DocumentState.Content
 
     /// A reading position: the first visible source line and how far its top is from the window's top.
     struct Anchor: Equatable {
@@ -25,64 +19,106 @@ final class ReaderModel {
     /// The line under the title: the path, or for a few seconds a short status in its place.
     enum Notice: Equatable { case path, updated, copied }
 
-    private(set) var fileURL: URL?
+    static let maxPanes = PaneLayout.maxPanes
+
+    /// Left to right; never empty.
+    private(set) var panes: [Pane] = []
+    private(set) var focusedID: Pane.ID
+    /// Each pane's share of the reading area's width, left to right; they add up to 1.
+    var widths: [Double] = [1]
+    /// The folder of the focused pane's file, which the sidebar lists.
     private(set) var folder: FolderModel?
-    private(set) var kind: FileKind = .text
-    private(set) var content: Content = .loading
-    /// The file was moved or deleted; the last content stays visible, dimmed.
-    private(set) var gone = false
-    private(set) var encodingLabel: String?
-    private(set) var byteCount = 0
+    /// The folder ⌘P and ⇧⌘F search, subfolders included: the one the window was opened on. Files opened inside it
+    /// keep it; a file outside it (through a link, say) moves it to that file's folder.
+    private(set) var root: URL?
     private(set) var notice: Notice = .path
     private(set) var copiedLabel = "已拷贝路径"
-    private(set) var showSource = false
-    /// Where the reader is in the open file, as last reported by the page.
-    @ObservationIgnored private(set) var anchor: Anchor?
-    /// Applied by the first render of the file, for session restore.
-    @ObservationIgnored var restoreAnchor: Anchor?
-    var outline: [OutlineItem] = []
-    var currentHeading: String?
     var sidebarVisible = true
     /// Set while a file or folder is dragged over the window.
     var dropTarget: URL?
     var isDropTargeted = false
-    let search = DocumentSearch()
+    /// Where a file dragged over the panes would land; nil for folders.
+    var dropZone: PaneLayout.DropZone?
+    /// The panes' area in ReaderView's coordinate space, for drops.
+    @ObservationIgnored var paneAreaFrame: CGRect = .zero
     /// ⌘P panel, while shown.
     var quickOpen: QuickOpen?
     /// ⇧⌘F, while it replaces the sidebar.
     var folderSearch: FolderSearch?
+    /// 标出差异: with exactly two panes, both show their lines aligned with the changes tinted (Compare board).
+    private(set) var markDifferences = false
+    /// Aligned rows that differ, while marking.
+    private(set) var differenceCount = 0
+    /// The right column (Inspector): shown or not, its cards' order, the folded ones. A new window starts the way
+    /// the last change in any window left them.
+    private(set) var inspectorVisible = UserDefaults.standard.bool(forKey: InspectorSection.visibleKey)
+    private(set) var inspectorOrder = InspectorSection.order(from: UserDefaults.standard.string(forKey: InspectorSection.orderKey))
+    private(set) var foldedSections = InspectorSection.folded(from: UserDefaults.standard.string(forKey: InspectorSection.foldedKey))
+    /// A card or note to scroll the column to.
+    private(set) var inspectorReveal: InspectorReveal?
+    /// The card picked in the notes card.
+    var selectedAnnotation: String?
+    /// The note field to focus once shown: an annotation just made with 添加笔记.
+    var editingAnnotation: String?
 
-    @ObservationIgnored let web = WebBridge()
     @ObservationIgnored weak var window: NSWindow?
-    @ObservationIgnored private var watcher: FileWatcher?
-    @ObservationIgnored private var lastData: Data?
-    @ObservationIgnored private var lastText = ""
-    @ObservationIgnored private var forceText = false
-    @ObservationIgnored private var loadGeneration = 0
-    @ObservationIgnored private var reloadWork: DispatchWorkItem?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
-    @ObservationIgnored private var pendingFragment: String?
-    @ObservationIgnored private var pendingReveal: (line: Int, query: String)?
     @ObservationIgnored private var styleObserver: NSObjectProtocol?
-    @ObservationIgnored private var lastStyle = NSDictionary(dictionary: Prefs.webStyle)
+    @ObservationIgnored private var lastStyle = Prefs.pageStyle
+    @ObservationIgnored private var lastKeys = ShortcutStore.shared.readingKeys
+    @ObservationIgnored private var lastAutoCopy = Prefs.autoCopy
+    @ObservationIgnored private var translucent = false
+    @ObservationIgnored private var comparisonGeneration = 0
+    /// Where the comparison was scrolled, kept when it is worked out again after a change.
+    @ObservationIgnored private var comparisonScroll: Double?
+    /// Whether the pages were last told to number their highlights.
+    @ObservationIgnored private var numbered = false
 
-    init(url: URL) {
-        web.model = self
-        search.bridge = web
+    /// `root` keeps a restored window's search folder when `url` is a file inside it.
+    init(url: URL, root: URL? = nil) {
+        let first = Pane()
+        focusedID = first.id
+        first.owner = self
+        panes = [first]
         styleObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.styleChanged() }
+            MainActor.assumeIsolated { self?.defaultsChanged() }
         }
         if url.isDirectory {
             openFolder(url)
         } else {
+            if let root = root?.standardizedFileURL, root.contains(url.standardizedFileURL) { self.root = root }
             open(url)
         }
     }
 
-    // MARK: Derived
+    // MARK: The focused pane
+
+    var focused: Pane { panes.first { $0.id == focusedID } ?? panes[0] }
+    var focusedIndex: Int { panes.firstIndex { $0.id == focusedID } ?? 0 }
+
+    var document: DocumentState? { focused.document }
+    var web: WebBridge { focused.web }
+    var search: DocumentSearch { focused.search }
+    var outline: [OutlineItem] { focused.outline }
+    var currentHeading: String? { focused.currentHeading }
+    var showSource: Bool { focused.showSource }
+    var anchor: Anchor? { focused.anchor }
+    var restoreAnchor: Anchor? {
+        get { focused.restoreAnchor }
+        set { focused.restoreAnchor = newValue }
+    }
+
+    var fileURL: URL? { focused.fileURL }
+    var kind: FileKind { focused.kind }
+    var content: Content { focused.content }
+    var gone: Bool { focused.gone }
+    var encodingLabel: String? { document?.encodingLabel }
+    var byteCount: Int { document?.byteCount ?? 0 }
+
+    /// Files open in panes other than the focused one (the sidebar marks them).
+    var otherOpenFiles: Set<URL> { Set(panes.filter { $0.id != focusedID }.compactMap(\.fileURL)) }
 
     var title: String { fileURL?.lastPathComponent ?? folder?.name ?? "Folio" }
-
 
     var subtitle: String {
         [subtitlePlace, subtitleExtras].compactMap { $0 }.joined(separator: " · ")
@@ -108,48 +144,41 @@ final class ReaderModel {
     // MARK: Opening
 
     func openFolder(_ url: URL) {
+        root = url.standardizedFileURL
         setFolder(url)
         if let newest = folder?.newestFile {
             open(newest.url)
         } else {
-            fileURL = nil
-            content = .noFile
+            focused.clear()
             window?.title = title
             Recents.noteOpened(folder: url)
         }
     }
 
-    /// Opens a file in this window.
+    /// Opens a file in the focused pane.
     func open(_ url: URL, fragment: String? = nil, reveal: (line: Int, query: String)? = nil) {
+        open(url, in: focused, fragment: fragment, reveal: reveal)
+    }
+
+    func open(_ url: URL, in pane: Pane, fragment: String? = nil, reveal: (line: Int, query: String)? = nil) {
         let url = url.standardizedFileURL
-        if url == fileURL {
-            if let fragment { web.scrollToHeading(fragment) }
-            if let reveal {
-                if content == .text { web.reveal(line: reveal.line, query: reveal.query) } else { pendingReveal = reveal }
-            }
+        if url == pane.fileURL {
+            pane.load(url, fragment: fragment, reveal: reveal)
             return
         }
-        fileURL = url
-        anchor = nil
-        kind = FileKind(url: url)
-        showSource = false
-        forceText = false
-        gone = false
-        lastData = nil
-        lastText = ""
-        outline = []
-        currentHeading = nil
-        encodingLabel = nil
-        content = .loading
-        pendingFragment = fragment
-        pendingReveal = reveal
-        setFolder(url.deletingLastPathComponent())
-        window?.title = title
-        window?.representedURL = url
+        pane.load(url, fragment: fragment, reveal: reveal)
+        if root.map({ !$0.contains(url) }) ?? true { root = url.deletingLastPathComponent() }
+        if pane.id == focusedID { focusedFileChanged() }
+        inspectorChanged()
         Recents.noteOpened(file: url)
         Session.scheduleSave()
-        startWatching()
-        load(external: false)
+    }
+
+    /// The sidebar and the window's title follow the focused pane's file.
+    private func focusedFileChanged() {
+        if let url = fileURL { setFolder(url.deletingLastPathComponent()) }
+        window?.title = title
+        window?.representedURL = fileURL
     }
 
     private func setFolder(_ url: URL) {
@@ -163,135 +192,324 @@ final class ReaderModel {
     private func folderChanged() {
         if content == .noFile, let newest = folder?.newestFile {
             open(newest.url)
-        } else if gone, let fileURL, FileManager.default.fileExists(atPath: fileURL.path) {
-            // The file came back (moved back, or recreated after a delete).
-            startWatching()
-            load(external: true)
+        } else {
+            for pane in panes { pane.folderChanged() }
         }
     }
 
-    // MARK: Loading
+    // MARK: Panes
 
-    private func startWatching() {
-        guard let fileURL else { return }
-        let watcher = FileWatcher(url: fileURL) { [weak self] event in
-            switch event {
-            case .changed: self?.scheduleReload()
-            case .gone: self?.markGone()
+    func focus(_ pane: Pane) {
+        guard pane.id != focusedID, panes.contains(where: { $0 === pane }) else { return }
+        focusedID = pane.id
+        focusedFileChanged()
+        inspectorChanged()
+        Session.scheduleSave()
+    }
+
+    /// Focuses a pane and gives its page the keyboard (a click on its title, ⌥⌘← and ⌥⌘→).
+    func select(_ pane: Pane) {
+        focus(pane)
+        if pane.content == .text { window?.makeFirstResponder(pane.web.view) }
+    }
+
+    /// Moves focus one pane left (-1) or right (1).
+    func focusNeighbor(_ step: Int) {
+        let index = focusedIndex + step
+        guard panes.indices.contains(index) else { return }
+        select(panes[index])
+    }
+
+    func pane(showing url: URL) -> Pane? {
+        let url = url.standardizedFileURL
+        return panes.first { $0.fileURL == url }
+    }
+
+    /// A new pane at `index` (the end by default) showing `url`, which becomes the focused one. A file already
+    /// open in a pane focuses that pane instead; with four panes the focused pane shows the file.
+    @discardableResult
+    func openInNewPane(_ url: URL, at index: Int? = nil, fragment: String? = nil) -> Pane {
+        if let existing = pane(showing: url) {
+            focus(existing)
+            if let fragment { existing.load(url.standardizedFileURL, fragment: fragment) }
+            return existing
+        }
+        guard panes.count < Self.maxPanes else {
+            open(url, fragment: fragment)
+            return focused
+        }
+        let pane = makePane()
+        let index = min(max(index ?? panes.count, 0), panes.count)
+        panes.insert(pane, at: index)
+        widths = PaneLayout.equal(panes.count)
+        panesChanged()
+        open(url, in: pane, fragment: fragment)
+        focus(pane)
+        // Keys (j, k, ⌘F…) go to the new pane once it is in the window.
+        DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(pane.web.view) }
+        return pane
+    }
+
+    /// Closes a pane; the last one stays (closing it closes the window).
+    func closePane(_ pane: Pane) {
+        guard panes.count > 1, let index = panes.firstIndex(where: { $0 === pane }) else { return }
+        let wasFocused = pane.id == focusedID
+        pane.close()
+        panes.remove(at: index)
+        widths = PaneLayout.removing(widths, at: index)
+        panesChanged()
+        if wasFocused {
+            let next = panes[max(0, index - 1)]
+            focusedID = next.id
+            focusedFileChanged()
+            if next.content == .text { window?.makeFirstResponder(next.web.view) }
+        }
+        inspectorChanged()
+        Session.scheduleSave()
+    }
+
+    /// ⌘W: the focused pane while there are several, else the window.
+    func closeFocusedPaneOrWindow() {
+        if panes.count > 1 { closePane(focused) } else { window?.performClose(nil) }
+    }
+
+    private func makePane() -> Pane {
+        let pane = Pane()
+        pane.owner = self
+        if translucent { pane.web.view.underPageBackgroundColor = .clear }
+        return pane
+    }
+
+    /// Restores a saved window's panes after the first, and their widths (Session). Files that are gone are left out.
+    func restorePanes(_ saved: [(url: URL, anchor: Anchor?)], focused focusIndex: Int, widths savedWidths: [Double]) {
+        for entry in saved where panes.count < Self.maxPanes {
+            guard FileManager.default.fileExists(atPath: entry.url.path), pane(showing: entry.url) == nil else { continue }
+            let pane = makePane()
+            pane.restoreAnchor = entry.anchor
+            panes.append(pane)
+            open(entry.url, in: pane)
+        }
+        widths = savedWidths.count == panes.count ? PaneLayout.normalized(savedWidths) : PaneLayout.equal(panes.count)
+        if panes.indices.contains(focusIndex) { focus(panes[focusIndex]) }
+    }
+
+    /// Marking differences needs exactly two panes.
+    private func panesChanged() {
+        if markDifferences && panes.count != 2 { setMarkDifferences(false) }
+    }
+
+    // MARK: Right column
+
+    /// A card that is in the column and unfolded.
+    func isShowing(_ section: InspectorSection) -> Bool {
+        inspectorVisible && !foldedSections.contains(section)
+    }
+
+    /// 显示批注 (⌥⌘A): the notes card shows, and the pages number their highlights.
+    var notesVisible: Bool { isShowing(.notes) }
+
+    /// The header's right-column button.
+    func toggleInspector() {
+        setInspectorVisible(!inspectorVisible)
+    }
+
+    /// Shows the column with `section` unfolded and scrolled into view.
+    func show(_ section: InspectorSection) {
+        if foldedSections.contains(section) { setFolded(section, false) }
+        if !inspectorVisible { setInspectorVisible(true) }
+        reveal(section.rawValue)
+    }
+
+    func setFolded(_ section: InspectorSection, _ folded: Bool) {
+        guard foldedSections.contains(section) != folded else { return }
+        withAnimation(.easeOut(duration: 0.2)) {
+            if folded { foldedSections.insert(section) } else { foldedSections.remove(section) }
+        }
+        UserDefaults.standard.set(InspectorSection.string(from: foldedSections), forKey: InspectorSection.foldedKey)
+        inspectorChanged()
+    }
+
+    /// Dragging a card by its grip, or 上移 / 下移 in its menu.
+    func moveSection(_ section: InspectorSection, to index: Int) {
+        inspectorOrder = InspectorSection.moving(section, to: index, in: inspectorOrder)
+        UserDefaults.standard.set(inspectorOrder.map(\.rawValue).joined(separator: ","), forKey: InspectorSection.orderKey)
+    }
+
+    /// Scrolls the column to a card (its section's raw value) or a note (its id).
+    func reveal(_ target: String) {
+        inspectorReveal = InspectorReveal(target: target, serial: (inspectorReveal?.serial ?? 0) + 1)
+    }
+
+    private func setInspectorVisible(_ visible: Bool) {
+        withAnimation(.easeOut(duration: 0.22)) { inspectorVisible = visible }
+        UserDefaults.standard.set(visible, forKey: InspectorSection.visibleKey)
+        inspectorChanged()
+    }
+
+    /// Brings the panes in line with what the column shows: the focused page marks the search matches while the
+    /// search card shows, the pages number their highlights while the notes card does, and the focused file's history
+    /// loads while the timeline card does. Folding or hiding the timeline puts diffs back to the document. Called
+    /// after anything that changes one of these; it does nothing when nothing changed.
+    func inspectorChanged() {
+        if notesVisible != numbered {
+            numbered = notesVisible
+            if !numbered {
+                selectedAnnotation = nil
+                editingAnnotation = nil
             }
+            for pane in panes { pane.sendAnnotations() }
         }
-        watcher.start()
-        self.watcher = watcher
-    }
-
-    private func scheduleReload() {
-        // With automatic refresh off, the change waits for ⌘R.
-        guard Prefs.autoReload else { return }
-        reloadWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.load(external: true) }
+        for pane in panes {
+            if pane.id == focusedID && isShowing(.search) && pane.content == .text { pane.search.open() } else { pane.search.close() }
         }
-        reloadWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+        guard isShowing(.timeline), !comparing else {
+            for pane in panes { closeTimeline(pane) }
+            return
+        }
+        // Other panes keep a history only while it shows a diff.
+        for pane in panes where pane.id != focusedID && pane.diffTimeline == nil { pane.timeline = nil }
+        let pane = focused
+        if pane.timeline == nil, let url = pane.fileURL, pane.content == .text {
+            let timeline = Timeline(pane: pane, url: url)
+            pane.timeline = timeline
+            timeline.start()
+        }
     }
 
-    private func markGone() {
-        guard !gone else { return }
-        gone = true
-        web.setStale(true)
+    // MARK: Search
+
+    /// ⌘F: the search card, with the keyboard in its field.
+    func find() {
+        guard content == .text else { return }
+        show(.search)
+        focused.search.focus()
     }
 
-    private func load(external: Bool) {
-        guard let url = fileURL else { return }
-        loadGeneration += 1
-        let generation = loadGeneration
-        let force = forceText
+    /// ⌘G / ⇧⌘G; with nothing found yet, ⌘F.
+    func findStep(_ delta: Int) {
+        if isShowing(.search) && focused.search.count > 0 { focused.search.step(delta) } else { find() }
+    }
+
+    /// Esc in an empty search field: the keyboard goes back to the page.
+    func focusPage() {
+        if content == .text { window?.makeFirstResponder(focused.web.view) }
+    }
+
+    // MARK: Timeline
+
+    /// ⌥⌘T: the timeline card, or folds it (which puts the document back).
+    func toggleTimeline() {
+        if isShowing(.timeline) { setFolded(.timeline, true) } else { show(.timeline) }
+    }
+
+    func closeTimeline(_ pane: Pane) {
+        guard let timeline = pane.timeline else { return }
+        pane.timeline = nil
+        if timeline.showingDiff { pane.showDocument() }
+    }
+
+    // MARK: Annotations
+
+    func toggleNotes() {
+        if notesVisible { hideNotes() } else { showNotes() }
+    }
+
+    /// The notes card, scrolled to the picked note.
+    func showNotes(selecting id: String? = nil, editing: Bool = false) {
+        selectedAnnotation = id
+        editingAnnotation = editing ? id : nil
+        show(.notes)
+        if let id { reveal(id) }
+    }
+
+    /// Folds the notes card.
+    func hideNotes() {
+        setFolded(.notes, true)
+    }
+
+    /// A click on a highlight shows its card.
+    func annotationClicked(_ id: String, in pane: Pane) {
+        focus(pane)
+        showNotes(selecting: id)
+    }
+
+    /// The selection's context menu: 高亮 and 添加笔记….
+    func annotateSelection(withNote: Bool) {
+        focused.web.send(.annotateSelection(.yellow, withNote: withNote))
+    }
+
+    // MARK: Compare
+
+    var canMarkDifferences: Bool { panes.count == 2 && panes.allSatisfy { $0.content == .text } }
+    var comparing: Bool { markDifferences && canMarkDifferences }
+
+    func setMarkDifferences(_ on: Bool) {
+        guard on != markDifferences, !on || panes.count == 2 else { return }
+        markDifferences = on
+        comparisonScroll = nil
+        if on {
+            for pane in panes where pane.timeline != nil { pane.timeline = nil }
+            refreshComparison()
+        } else {
+            differenceCount = 0
+            for pane in panes { pane.showDocument() }
+        }
+        inspectorChanged()
+    }
+
+    /// "与当前文件对比": the focused file on the left, `url` on the right, differences marked.
+    func compare(with url: URL) {
+        let url = url.standardizedFileURL
+        guard url != fileURL else {
+            NSSound.beep()
+            return
+        }
+        let keep = focused
+        for pane in panes where pane !== keep { closePane(pane) }
+        openInNewPane(url, at: 1)
+        setMarkDifferences(true)
+    }
+
+    /// 对调左右.
+    func swapPanes() {
+        guard panes.count == 2 else { return }
+        panes.swapAt(0, 1)
+        widths.reverse()
+        if comparing { refreshComparison() }
+        Session.scheduleSave()
+    }
+
+    /// Works the comparison out again (on, after a change in either file, after swapping).
+    func refreshComparison() {
+        guard comparing, let old = panes[0].document?.text, let new = panes[1].document?.text else { return }
+        comparisonGeneration += 1
+        let generation = comparisonGeneration
+        let restore = comparisonScroll
+        let left = panes[0], right = panes[1]
         Task {
-            let result = await Task.detached(priority: .userInitiated) { TextLoader.load(url, forceText: force) }.value
-            guard generation == self.loadGeneration, url == self.fileURL else { return }
-            self.apply(result, external: external)
+            let (a, b, rows) = await Task.detached(priority: .userInitiated) { () -> ([String], [String], [LineDiff.Row]) in
+                let a = LineDiff.lines(old), b = LineDiff.lines(new)
+                return (a.map(String.init), b.map(String.init), LineDiff.aligned(LineDiff.ops(a, b)))
+            }.value
+            guard generation == comparisonGeneration, comparing else { return }
+            differenceCount = rows.count { $0.kind != .same }
+            left.web.send(.renderDiff(DiffPayload(layout: .left, old: a, new: b, rows: rows, sync: true, restore: restore)))
+            right.web.send(.renderDiff(DiffPayload(layout: .right, old: a, new: b, rows: rows, sync: true, restore: restore)))
         }
     }
 
-    private func apply(_ result: LoadResult, external: Bool) {
-        switch result {
-        case .text(let loaded):
-            let wasGone = gone
-            gone = false
-            if wasGone { web.setStale(false) }
-            if loaded.data == lastData && content == .text { return }
-            encodingLabel = loaded.encodingLabel
-            byteCount = loaded.data.count
-            if external, content == .text, kind == .log, let old = lastData,
-               loaded.data.count > old.count, loaded.data.starts(with: old),
-               let delta = String(data: loaded.data.suffix(from: old.count), encoding: loaded.encoding) {
-                web.append(delta)
-                search.refresh()
-            } else {
-                let old = lastText
-                lastText = loaded.text
-                render(preserve: content == .text, previous: external && content == .text ? old : nil)
-            }
-            lastText = loaded.text
-            lastData = loaded.data
-            content = .text
-            if external && Prefs.reloadNotice { showNotice(.updated, for: 3.5) }
-        case .empty:
-            lastData = Data()
-            lastText = ""
-            byteCount = 0
-            outline = []
-            gone = false
-            content = .empty
-        case .binary:
-            outline = []
-            content = .binary
-        case .missing:
-            if content == .loading { content = .failed("找不到这个文件。") } else { markGone() }
-        case .failed(let message):
-            content = .failed(message)
-        }
+    /// One side of the comparison scrolled: the other follows.
+    func paneScrolled(_ pane: Pane, to top: Double) {
+        guard comparing else { return }
+        comparisonScroll = top
+        for other in panes where other !== pane { other.web.send(.scrollTop(top)) }
     }
 
-    /// `previous` is the text before a change on disk, for the "after reload" setting.
-    private func render(preserve: Bool, previous: String? = nil) {
-        var payload: [String: Any] = [
-            "text": lastText,
-            "preserve": preserve,
-            "accent": Prefs.documentAccentHex,
-            "stale": gone,
-            "style": Prefs.webStyle
-        ]
-        if let previous {
-            switch Prefs.afterReload {
-            case .keep: break
-            case .jump: if let line = Self.firstChangedLine(previous, lastText) { payload["jump"] = line }
-            case .end: payload["toEnd"] = true
-            }
-        }
-        if let base = fileURL?.deletingLastPathComponent() { payload["base"] = base.absoluteString }
-        if let pendingFragment { payload["fragment"] = pendingFragment }
-        pendingFragment = nil
-        if let restoreAnchor, !preserve { payload["restore"] = ["line": restoreAnchor.line, "delta": restoreAnchor.delta] }
-        restoreAnchor = nil
-        if let pendingReveal { payload["reveal"] = ["line": pendingReveal.line, "query": pendingReveal.query] }
-        pendingReveal = nil
-        switch kind {
-        case .markdown where showSource:
-            payload["kind"] = "code"
-            payload["lang"] = "markdown"
-        case .markdown:
-            payload["kind"] = "markdown"
-        case .code(let language, _):
-            payload["kind"] = "code"
-            if let language { payload["lang"] = language }
-        case .log:
-            payload["kind"] = "log"
-        case .text:
-            payload["kind"] = "text"
-        }
-        web.render(payload)
-        search.refresh()
+    // MARK: Showing the document
+
+    /// A pane's file changed on disk.
+    func paneUpdated(_ pane: Pane) {
+        if pane.id == focusedID && Prefs.reloadNotice { showNotice(.updated, for: 3.5) }
     }
 
     /// The first source line that differs between two versions of the file.
@@ -306,31 +524,30 @@ final class ReaderModel {
 
     /// ⌘R, and the only way to see a change while automatic refresh is off.
     func reload() {
-        guard fileURL != nil else { return }
-        load(external: true)
+        focused.reload()
     }
 
-    func anchorChanged(_ anchor: Anchor) {
-        self.anchor = anchor
-        Session.scheduleSave()
-    }
-
-    private func styleChanged() {
-        let style = NSDictionary(dictionary: Prefs.webStyle)
-        guard style != lastStyle else { return }
-        lastStyle = style
-        web.setStyle(Prefs.webStyle)
-    }
-
-    /// After the web content process restarts.
-    func rerender() {
-        if content == .text { render(preserve: false) }
+    /// Body text settings, reading keys and 自动拷贝 apply to the open pages at once.
+    private func defaultsChanged() {
+        let style = Prefs.pageStyle
+        if style != lastStyle {
+            lastStyle = style
+            for pane in panes { pane.web.send(.setStyle(style)) }
+        }
+        let keys = ShortcutStore.shared.readingKeys
+        if keys != lastKeys {
+            lastKeys = keys
+            for pane in panes { pane.web.send(.setKeys(keys)) }
+        }
+        let autoCopy = Prefs.autoCopy
+        if autoCopy != lastAutoCopy {
+            lastAutoCopy = autoCopy
+            for pane in panes { pane.web.send(.setAutoCopy(autoCopy)) }
+        }
     }
 
     func openAsTextAnyway() {
-        forceText = true
-        if case .code = kind {} else { kind = .text }
-        load(external: false)
+        focused.openAsTextAnyway()
     }
 
     // MARK: Notices
@@ -372,16 +589,19 @@ final class ReaderModel {
 
     func copySelectionAsMarkdown() {
         Task {
-            guard let text = await web.evaluate("Folio.selectionMarkdown()") as? String, !text.isEmpty else { return }
+            guard let text = await web.selectionMarkdown(), !text.isEmpty else { return }
             Pasteboard.copy(text)
         }
     }
 
     func copyAllAsRichText() {
         Task {
-            guard let html = await web.evaluate("Folio.documentHTML()") as? String,
-                  let text = await web.evaluate("Folio.documentText()") as? String else { return }
-            Pasteboard.copy(html: "<meta charset=\"utf-8\">" + html, plain: text)
+            guard let doc = await web.documentRich() else { return }
+            if doc.html.isEmpty {
+                Pasteboard.copy(doc.text)
+            } else {
+                Pasteboard.copy(html: "<meta charset=\"utf-8\">" + doc.html, plain: doc.text)
+            }
             showCopied("已拷贝全文")
         }
     }
@@ -397,9 +617,7 @@ final class ReaderModel {
     }
 
     func toggleSource() {
-        guard kind.isMarkdown, content == .text else { return }
-        showSource.toggle()
-        render(preserve: true)
+        focused.toggleSource()
     }
 
     func toggleSidebar() {
@@ -408,14 +626,31 @@ final class ReaderModel {
 
     // MARK: Finding
 
-    func showQuickOpen() {
-        quickOpen = quickOpen == nil ? QuickOpen(folder: folder) : nil
+    /// ⌘P, and the same panel for 在分屏中打开… and 与…对比…; asked again for the same purpose, it closes.
+    func showQuickOpen(_ purpose: QuickOpen.Purpose = .open) {
+        if let quickOpen, quickOpen.purpose == purpose {
+            self.quickOpen = nil
+        } else {
+            quickOpen = QuickOpen(folder: folder, root: root, purpose: purpose)
+        }
     }
 
-    func pickQuickOpen(_ row: QuickOpen.Row) {
+    func pickQuickOpen(_ row: QuickOpen.Row, newPane: Bool = false) {
+        let purpose = quickOpen?.purpose ?? .open
         quickOpen = nil
-        open(row.url, fragment: row.headingIndex.map { ":h\($0)" })
+        let fragment = row.headingIndex.map { ":h\($0)" }
+        switch purpose {
+        case .open where !newPane:
+            open(row.url, fragment: fragment)
+        case .open, .split:
+            openInNewPane(row.url, fragment: fragment)
+        case .compare:
+            compare(with: row.url)
+        }
     }
+
+    /// 在分屏中打开… and 与…对比… need a folder to pick from.
+    var canPickFiles: Bool { folder != nil || root != nil }
 
     func toggleFolderSearch() {
         if let folderSearch {
@@ -423,8 +658,8 @@ final class ReaderModel {
             folderSearch.focus()
             return
         }
-        guard let folder else { return }
-        folderSearch = FolderSearch(folder: folder)
+        guard let root = root ?? folder?.url else { return }
+        folderSearch = FolderSearch(root: root)
         if !sidebarVisible { withAnimation(.easeInOut(duration: 0.22)) { sidebarVisible = true } }
     }
 
@@ -440,24 +675,25 @@ final class ReaderModel {
 
     /// Outline clicks: the page glides to the heading.
     func scrollTo(heading id: String) {
-        web.scrollToHeading(id, smooth: true)
-        currentHeading = id
+        focused.scrollTo(heading: id)
     }
 
     /// Window opacity below 100 %: the window stops painting its own background, so the blurred desktop
     /// behind it shows through one translucent surface under both the sidebar and the page.
     func setTranslucent(_ on: Bool) {
+        translucent = on
         window?.isOpaque = !on
         window?.backgroundColor = on ? .clear : .windowBackgroundColor
-        web.view.underPageBackgroundColor = on ? .clear : Palette.documentBackground
+        for pane in panes { pane.web.view.underPageBackgroundColor = on ? .clear : Palette.documentBackground }
     }
 
     func updateDocumentAccent() {
-        web.setAccent(Prefs.documentAccentHex)
+        for pane in panes { pane.web.send(.setAccent(Prefs.documentAccentHex)) }
     }
 
-    /// Links in the document: local text files open in Folio, folders in the file manager, the rest elsewhere.
-    func followLink(_ href: String, newWindow: Bool) {
+    /// Links in the document: local text files open in Folio (in the pane, a new pane or a new window), folders
+    /// in the file manager, the rest elsewhere.
+    func followLink(_ href: String, newWindow: Bool, newPane: Bool = false) {
         guard let url = URL(string: href) else { return }
         guard url.isFileURL else {
             NSWorkspace.shared.open(url)
@@ -473,6 +709,8 @@ final class ReaderModel {
             FileManagerApp.current.open(folder: target)
         } else if !FileKind.isOpenable(target) {
             NSWorkspace.shared.open(target)
+        } else if newPane {
+            openInNewPane(target, at: focusedIndex + 1, fragment: fragment)
         } else if newWindow || Prefs.linkTarget == .newWindow {
             WindowManager.shared.openInNewWindow(target)
         } else {
@@ -480,18 +718,52 @@ final class ReaderModel {
         }
     }
 
-    /// Dropped on the window: folders open in a new window, the first file opens here.
-    func handleDrop(_ urls: [URL]) {
+    func updateDropZone(at location: CGPoint) {
+        guard dropTarget?.isDirectory != true else {
+            dropZone = nil
+            return
+        }
+        let x = location.x - paneAreaFrame.minX
+        // Over the sidebar a file replaces the focused pane's, as drops did before split view.
+        let zone = x < 0 ? .replace(focusedIndex) : PaneLayout.zone(at: x, widths: widths, total: paneAreaFrame.width)
+        if zone != dropZone { dropZone = zone }
+    }
+
+    /// Dropped on the window: folders open in a new window; the first file opens where it was dropped (or, when it
+    /// is already open in a pane, focuses that pane), the others in new windows.
+    func handleDrop(_ urls: [URL], zone: PaneLayout.DropZone? = nil) {
         var openedHere = false
         for url in urls {
-            if url.isDirectory {
+            if url.isDirectory || openedHere {
                 WindowManager.shared.openInNewWindow(url)
-            } else if !openedHere {
-                open(url)
-                openedHere = true
-            } else {
-                WindowManager.shared.openInNewWindow(url)
+                continue
             }
+            openedHere = true
+            if let existing = pane(showing: url) {
+                focus(existing)
+                continue
+            }
+            switch zone ?? .replace(focusedIndex) {
+            case .replace(let index):
+                let pane = panes[min(max(index, 0), panes.count - 1)]
+                open(url, in: pane)
+                focus(pane)
+            case .insert(let index):
+                openInNewPane(url, at: index)
+            }
+        }
+    }
+
+    /// Every pane keeps at least its minimum width beside the sidebar and the right column: the window can't be made
+    /// narrower, and grows if it must.
+    func fitMinimumWidth(sidebar: Double, inspector: Double) {
+        guard let window else { return }
+        let needed = panes.count > 1 || inspector > 0 ? sidebar + inspector + Double(panes.count) * PaneLayout.minWidth : 0
+        window.minSize.width = max(520, needed)
+        if window.frame.width < needed {
+            var frame = window.frame
+            frame.size.width = needed
+            window.setFrame(frame, display: true, animate: true)
         }
     }
 }

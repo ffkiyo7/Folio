@@ -92,6 +92,11 @@ enum Palette {
         appearance.isDark ? NSColor(white: 1, alpha: 0.065) : NSColor(white: 0, alpha: 0.045)
     }
 
+    /// A card in the right column, over the sidebar material.
+    static let card = NSColor(name: "FolioCard") { appearance in
+        appearance.isDark ? NSColor(white: 1, alpha: 0.05) : NSColor(white: 1, alpha: 0.6)
+    }
+
     static let separator = NSColor(name: "FolioSeparator") { appearance in
         appearance.isDark ? NSColor(white: 1, alpha: 0.13) : NSColor(white: 0, alpha: 0.1)
     }
@@ -100,6 +105,21 @@ enum Palette {
         appearance.isDark
             ? NSColor(srgbRed: 1, green: 0xB3 / 255, blue: 0x40 / 255, alpha: 1)
             : NSColor(srgbRed: 0xE0 / 255, green: 0x8A / 255, blue: 0, alpha: 1)
+    }
+}
+
+extension Palette {
+    /// Added and removed line counts (Timeline board), matching --add-fg and --del-fg in Web/style.css.
+    static let added = NSColor(name: "FolioAdded") { appearance in
+        appearance.isDark
+            ? NSColor(srgbRed: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255, alpha: 1)
+            : NSColor(srgbRed: 0x24 / 255, green: 0x8A / 255, blue: 0x3D / 255, alpha: 1)
+    }
+
+    static let removed = NSColor(name: "FolioRemoved") { appearance in
+        appearance.isDark
+            ? NSColor(srgbRed: 1, green: 0x69 / 255, blue: 0x61 / 255, alpha: 1)
+            : NSColor(srgbRed: 0xD7 / 255, green: 0, blue: 0x15 / 255, alpha: 1)
     }
 }
 

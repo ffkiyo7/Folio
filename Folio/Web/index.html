@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
+<!-- Scripts only from the app's own files: no inline scripts or event handlers, whatever a document contains.
+     Styles may be inline (KaTeX and the line views use style attributes); images and media may come from
+     anywhere, so README badges and screenshots still show. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src * file: data: blob:; media-src * file: data: blob:; font-src 'self' file: data:; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri file:">
 <link rel="stylesheet" href="vendor/katex.min.css">
 <link rel="stylesheet" href="style.css">
-<script>
-  // Report script errors to the app (printed in debug builds).
-  addEventListener('error', (e) => {
-    try { webkit.messageHandlers.folio.postMessage({ type: 'error', message: String(e.message), where: (e.filename || '') + ':' + e.lineno }); } catch (_) {}
-  });
-</script>
+<script src="errors.js"></script>
 <script src="vendor/vendor.js" defer></script>
 <script src="renderer.js" defer></script>
 </head>

@@ -21,6 +21,13 @@
   --warn: #C76A00;
   --err: #D12F1B;
   --info: #5D6C79;
+  --add-bg: rgba(52, 199, 89, 0.13);
+  --add-fg: #248A3D;
+  --del-bg: rgba(255, 59, 48, 0.11);
+  --del-fg: #D70015;
+  --chg-bg: rgba(255, 204, 0, 0.16);
+  --gap: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.045) 0 4px, transparent 4px 8px);
+  --line-no: rgba(29, 29, 31, 0.3);
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --body-font: var(--sans);
@@ -52,10 +59,19 @@
     --warn: #FFB340;
     --err: #FF6369;
     --info: #8A99A6;
+    --add-bg: rgba(48, 209, 88, 0.16);
+    --add-fg: #30D158;
+    --del-bg: rgba(255, 69, 58, 0.16);
+    --del-fg: #FF6961;
+    --chg-bg: rgba(255, 214, 10, 0.14);
+    --gap: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 4px, transparent 4px 8px);
+    --line-no: rgba(245, 245, 247, 0.32);
   }
 }
 
-html { background: var(--page); }
+/* The window paints the page color behind the web view (ReaderView), so the page stays clear: painting it here as
+   well would double it while the window is translucent. The window also draws the scroll bar (EdgeScroller). */
+html { background: transparent; scrollbar-width: none; }
 body {
   margin: 0;
   color: var(--text);
@@ -84,7 +100,8 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
   padding: 20px 48px 120px;
   overflow-wrap: break-word;
 }
-.md > :first-child { margin-top: 0; }
+.md > :first-child, .md > .doc-date + * { margin-top: 0; }
+.md .doc-date { margin: 0 0 14px; font-size: 12px; line-height: 1.4; color: var(--secondary); user-select: none; -webkit-user-select: none; }
 .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { scroll-margin-top: 24px; }
 .md h1 { margin: 36px 0 12px; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
 .md h2 { margin: 36px 0 10px; font-size: 21px; line-height: 1.3; font-weight: 650; }
@@ -261,3 +278,59 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 #flash.on .band { clip-path: inset(0 0 0 0); transition: clip-path var(--band) cubic-bezier(0.2, 0.75, 0.3, 1); }
 #flash.on .wave { clip-path: inset(-4px 0 -4px 0); transition: clip-path var(--line) cubic-bezier(0.45, 0, 0.25, 1) var(--band); }
 #flash.out { opacity: 0; transition: opacity var(--fade) ease-in; }
+
+/* Diffs (diff.js): the timeline's unified and side-by-side views (Timeline board), one side of a comparison
+   (Compare board). */
+.diff { padding: 8px 0 120px; font-family: var(--mono); font-size: 12.5px; }
+.diff .dr { display: flex; min-height: 24px; line-height: 24px; }
+.diff .no { flex-shrink: 0; width: 44px; padding-right: 8px; box-sizing: border-box; text-align: right; color: var(--line-no); user-select: none; -webkit-user-select: none; }
+.diff .sg { flex-shrink: 0; width: 22px; text-align: center; font-weight: 700; user-select: none; -webkit-user-select: none; }
+.diff .tx { flex: 1 1 0; min-width: 0; padding-right: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .add { background: var(--add-bg); }
+.diff .add .sg { color: var(--add-fg); }
+.diff .del { background: var(--del-bg); }
+.diff .del .sg { color: var(--del-fg); }
+.diff.split .dr { background: none; }
+.diff.split .add .tx:not(.gap), .diff.split .chg .tx:not(.gap) { background: var(--add-bg); }
+.diff.split .del .tx:not(.gap), .diff.split .chg .no:first-child + .tx { background: var(--del-bg); }
+.diff.split .tx.gap, .diff .dr.gap { background: var(--gap); }
+.diff.split .dr .no + .tx { border-right: 0.5px solid var(--sep); }
+.diff.split .dr .tx + .no { padding-left: 8px; width: 52px; }
+/* One side of a comparison: rows of one height on both sides, so the panes scroll together line for line. */
+.diff.left, .diff.right { padding: 10px 0 120px; font-family: var(--body-font); font-size: 14px; }
+.diff.left .dr, .diff.right .dr { height: 26px; min-height: 0; line-height: 26px; }
+.diff.left .no, .diff.right .no { width: 40px; padding-right: 10px; font-family: var(--mono); font-size: 11px; }
+.diff.left .tx, .diff.right .tx { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.diff .h1 .tx { font-size: 20px; font-weight: 650; }
+.diff .h2 .tx { font-size: 16px; font-weight: 650; }
+.diff.left .chg, .diff.right .chg { background: var(--chg-bg); }
+
+/* Annotations (annotations.js, Annotate board): highlights, their numbers while the notes show, the bar above a
+   selection. */
+::highlight(folio-ann-yellow) { background-color: rgba(255, 214, 10, 0.42); }
+::highlight(folio-ann-green) { background-color: rgba(52, 199, 89, 0.24); }
+::highlight(folio-ann-blue) { background-color: rgba(100, 210, 255, 0.32); }
+::highlight(folio-ann-pink) { background-color: rgba(255, 111, 181, 0.26); }
+#ann-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.ann-no {
+  position: absolute; min-width: 13px; height: 13px; padding: 0 3px; box-sizing: border-box; border-radius: 7px;
+  font: 600 9px/13px var(--sans); text-align: center; color: #1D1D1F; background: #FFD60A;
+}
+.ann-no.green { background: #34C759; color: #FFFFFF; }
+.ann-no.blue { background: #64D2FF; }
+.ann-no.pink { background: #FF6FB5; color: #FFFFFF; }
+#ann-bar {
+  position: fixed; z-index: 20; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 8px;
+  border-radius: 19px; background: var(--pill); box-shadow: var(--pill-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+  font: 13px var(--sans); color: var(--text); user-select: none; -webkit-user-select: none;
+}
+#ann-bar[hidden] { display: none; }
+#ann-bar .sw { width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15); cursor: default; }
+#ann-bar .sw.yellow { background: #FFD60A; }
+#ann-bar .sw.green { background: #34C759; }
+#ann-bar .sw.blue { background: #64D2FF; }
+#ann-bar .sw.pink { background: #FF6FB5; }
+#ann-bar .sep { width: 0.5px; height: 18px; margin: 0 2px; background: var(--sep); }
+#ann-bar .act { height: 28px; padding: 0 8px; border: none; border-radius: 14px; background: none; font: inherit; color: inherit; cursor: default; }
+#ann-bar .act:hover { background: var(--code-bg); }

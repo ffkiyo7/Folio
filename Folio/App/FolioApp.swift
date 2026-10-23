@@ -54,75 +54,120 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
+/// The menu bar. Shortcuts come from Settings › 快捷键 (ShortcutStore), so changes there apply at once.
 struct FolioCommands: Commands {
     let manager: WindowManager
+    private let shortcuts = ShortcutStore.shared
 
     private var model: ReaderModel? { manager.keyModel }
+
+    private func key(_ action: ShortcutAction) -> KeyboardShortcut? { shortcuts.keyboardShortcut(action) }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("打开…") { manager.showOpenPanel() }
-                .keyboardShortcut("o")
+                .keyboardShortcut(key(.open))
+            Button("在分屏中打开…") { model?.showQuickOpen(.split) }
+                .keyboardShortcut(key(.openInSplit))
+                .disabled(model?.canPickFiles != true)
+            Button("与…对比…") { model?.showQuickOpen(.compare) }
+                .keyboardShortcut(key(.compare))
+                .disabled(model?.canPickFiles != true || model?.content != .text)
         }
         CommandGroup(after: .newItem) {
             Divider()
             Button("在编辑器中打开") { model?.openInEditor() }
-                .keyboardShortcut("e")
+                .keyboardShortcut(key(.openInEditor))
                 .disabled(model?.fileURL == nil)
             Button(FileManagerApp.current.revealTitle) { model?.reveal() }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .keyboardShortcut(key(.reveal))
                 .disabled(model == nil)
             Divider()
             Button("拷贝路径") { model?.copyPath() }
-                .keyboardShortcut("c", modifiers: [.command, .option])
+                .keyboardShortcut(key(.copyPath))
                 .disabled(model?.fileURL == nil)
             Button("拷贝文件名") { model?.copyFileName() }
+                .keyboardShortcut(key(.copyFileName))
                 .disabled(model?.fileURL == nil)
             Button("拷贝所在文件夹的路径") { model?.copyFolderPath() }
+                .keyboardShortcut(key(.copyFolderPath))
                 .disabled(model == nil)
+        }
+        CommandGroup(replacing: .saveItem) {
+            // ⌘W closes the focused pane while a window has several, else the window.
+            Button((model?.panes.count ?? 1) > 1 && NSApp.keyWindow === model?.window ? "关闭窗格" : "关闭") {
+                if let window = NSApp.keyWindow, let reader = window.windowController as? ReaderWindowController {
+                    reader.model.closeFocusedPaneOrWindow()
+                } else {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+            }
+            .keyboardShortcut(key(.closePane))
         }
         CommandGroup(after: .pasteboard) {
             Button("拷贝为 Markdown") { model?.copySelectionAsMarkdown() }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .keyboardShortcut(key(.copyMarkdown))
                 .disabled(model?.kind.isMarkdown != true)
             Button("拷贝全文为富文本") { model?.copyAllAsRichText() }
+                .keyboardShortcut(key(.copyRichText))
                 .disabled(model?.content != .text)
         }
         CommandGroup(replacing: .printItem) {}
         CommandGroup(replacing: .textEditing) {
-            Button("查找…") { model?.search.open() }
-                .keyboardShortcut("f")
+            Button("查找…") { model?.find() }
+                .keyboardShortcut(key(.find))
                 .disabled(model?.content != .text)
-            Button("查找下一个") { model?.search.step(1) }
-                .keyboardShortcut("g")
+            Button("查找下一个") { model?.findStep(1) }
+                .keyboardShortcut(key(.findNext))
                 .disabled(model?.content != .text)
-            Button("查找上一个") { model?.search.step(-1) }
-                .keyboardShortcut("g", modifiers: [.command, .shift])
+            Button("查找上一个") { model?.findStep(-1) }
+                .keyboardShortcut(key(.findPrevious))
                 .disabled(model?.content != .text)
         }
         CommandMenu("前往") {
             Button("快速跳转…") { model?.showQuickOpen() }
-                .keyboardShortcut("p")
+                .keyboardShortcut(key(.quickOpen))
                 .disabled(model?.folder == nil)
             Button("在文件夹中搜索…") { model?.toggleFolderSearch() }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .keyboardShortcut(key(.folderSearch))
                 .disabled(model?.folder == nil)
+            Divider()
+            Button("聚焦左边的窗格") { model?.focusNeighbor(-1) }
+                .keyboardShortcut(key(.focusLeft))
+                .disabled((model?.focusedIndex ?? 0) == 0)
+            Button("聚焦右边的窗格") { model?.focusNeighbor(1) }
+                .keyboardShortcut(key(.focusRight))
+                .disabled(model.map { $0.focusedIndex >= $0.panes.count - 1 } ?? true)
         }
         CommandGroup(before: .windowList) {
             Button("欢迎使用 Folio") { WelcomeWindowController.show() }
-                .keyboardShortcut("1", modifiers: [.command, .shift])
+                .keyboardShortcut(key(.welcome))
             Divider()
         }
         CommandGroup(before: .sidebar) {
             Button(model?.sidebarVisible == false ? "显示边栏" : "隐藏边栏") { model?.toggleSidebar() }
-                .keyboardShortcut("s", modifiers: [.control, .command])
+                .keyboardShortcut(key(.toggleSidebar))
                 .disabled(model == nil)
+            Button(model?.inspectorVisible == true ? "隐藏右侧栏" : "显示右侧栏") { model?.toggleInspector() }
+                .keyboardShortcut(key(.inspector))
+                .disabled(model == nil)
+            Button(model?.isShowing(.timeline) == true ? "收起时间线" : "时间线") { model?.toggleTimeline() }
+                .keyboardShortcut(key(.timeline))
+                .disabled(model == nil)
+            Button(model?.notesVisible == true ? "收起批注" : "显示批注") { model?.toggleNotes() }
+                .keyboardShortcut(key(.annotations))
+                .disabled(model?.fileURL == nil)
+            Button(model?.markDifferences == true ? "不再标出差异" : "标出差异") {
+                if let model { model.setMarkDifferences(!model.markDifferences) }
+            }
+            .keyboardShortcut(key(.markDifferences))
+            .disabled(model?.panes.count != 2)
             Divider()
             Button("重新载入") { model?.reload() }
-                .keyboardShortcut("r")
+                .keyboardShortcut(key(.reload))
                 .disabled(model?.fileURL == nil)
             Button(model?.showSource == true ? "显示渲染结果" : "显示源码") { model?.toggleSource() }
-                .keyboardShortcut("u")
+                .keyboardShortcut(key(.toggleSource))
                 .disabled(model?.kind.isMarkdown != true)
             Divider()
         }

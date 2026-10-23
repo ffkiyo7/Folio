@@ -9,7 +9,8 @@ struct FolderFile: Identifiable, Hashable {
     var name: String { url.lastPathComponent }
 }
 
-/// Every openable file directly inside one folder, newest change first. Dotfiles are hidden.
+/// Every openable file directly inside one folder, newest change first. Dotfiles are hidden, and so are files
+/// without an extension that do not start like text (executables).
 @Observable
 final class FolderModel {
     let url: URL
@@ -19,11 +20,16 @@ final class FolderModel {
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private var watcher: FSEventsWatcher?
     @ObservationIgnored private var refreshWork: DispatchWorkItem?
+    /// Extensionless files already sniffed, by modification date.
+    @ObservationIgnored private var sniffed: [URL: (modified: Date, isText: Bool)] = [:]
 
     init(url: URL) {
         self.url = url
         refresh()
-        watcher = FSEventsWatcher(path: url.path) { [weak self] in self?.scheduleRefresh() }
+        watcher = FSEventsWatcher(path: url.path) { [weak self] paths in
+            guard let self, Self.concerns(paths, folder: self.url) else { return }
+            self.scheduleRefresh()
+        }
     }
 
     var name: String { FileManager.default.displayName(atPath: url.path) }
@@ -39,10 +45,39 @@ final class FolderModel {
         for item in items {
             guard let values = try? item.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   FileKind.isOpenable(item) else { continue }
-            list.append(FolderFile(url: item.standardizedFileURL, modified: values.contentModificationDate ?? .distantPast))
+            let modified = values.contentModificationDate ?? .distantPast
+            if item.pathExtension.isEmpty && !isText(item, modified: modified) { continue }
+            list.append(FolderFile(url: item.standardizedFileURL, modified: modified))
         }
         list.sort { $0.modified != $1.modified ? $0.modified > $1.modified : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         if list != files { files = list }
+    }
+
+    private func isText(_ url: URL, modified: Date) -> Bool {
+        if let known = sniffed[url], known.modified == modified { return known.isText }
+        let isText = TextLoader.startsLikeText(url)
+        sniffed[url] = (modified, isText)
+        return isText
+    }
+
+    /// Whether file system events at `paths` can change the listing: something directly inside the folder, or the
+    /// folder itself (or one above it) changed. Writes deeper down (build output, node_modules) cannot.
+    nonisolated static func concerns(_ paths: [String], folder: URL) -> Bool {
+        func normal(_ path: String) -> String {
+            (path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path).lowercased()
+        }
+        // FSEvents reports real paths (/private/var for /var, which resolvingSymlinksInPath leaves as it is);
+        // the volume is usually case-insensitive.
+        var roots: Set<String> = [normal(folder.path)]
+        if let real = realpath(folder.path, nil) {
+            roots.insert(normal(String(cString: real)))
+            free(real)
+        }
+        return paths.contains { raw in
+            let path = normal(raw)
+            if roots.contains(normal((path as NSString).deletingLastPathComponent)) { return true }
+            return roots.contains { $0 == path || $0.hasPrefix(path == "/" ? "/" : path + "/") }
+        }
     }
 
     private func scheduleRefresh() {
@@ -58,17 +93,18 @@ final class FolderModel {
     }
 }
 
-/// FSEvents for one folder, delivered on the main queue.
+/// FSEvents for one folder and everything below it, delivered on the main queue with the paths that changed.
 final class FSEventsWatcher {
     private var stream: FSEventStreamRef?
-    fileprivate let handler: () -> Void
+    fileprivate let handler: ([String]) -> Void
 
-    init(path: String, handler: @escaping () -> Void) {
+    init(path: String, handler: @escaping ([String]) -> Void) {
         self.handler = handler
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil
         )
-        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagNoDefer)
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot |
+                                             kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagUseCFTypes)
         guard let stream = FSEventStreamCreate(
             nil, fsEventsCallback, &context, [path] as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.1, flags
@@ -92,8 +128,10 @@ private nonisolated func fsEventsCallback(
 ) {
     guard let info else { return }
     let address = UInt(bitPattern: info)
+    // With kFSEventStreamCreateFlagUseCFTypes the paths are a CFArray of CFString.
+    let changed = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
     MainActor.assumeIsolated {
         guard let pointer = UnsafeRawPointer(bitPattern: address) else { return }
-        Unmanaged<FSEventsWatcher>.fromOpaque(pointer).takeUnretainedValue().handler()
+        Unmanaged<FSEventsWatcher>.fromOpaque(pointer).takeUnretainedValue().handler(changed)
     }
 }

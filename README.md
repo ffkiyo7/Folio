@@ -15,6 +15,8 @@ A native macOS reader for anything Notepad would open: double-click a `.md`, `.t
 - File path: click the title for copy path / file name / folder path, reveal in the file manager (QSpace Pro or Finder), and the folder hierarchy; ⌥⌘C copies the absolute path
 - Sidebar: outline, plus every file in the same folder sorted by modification time, with a filter field; the two share the height via a draggable divider
 - Context menus for selected text, blank area, links and sidebar files
+- Split view: up to four files side by side in one window (the sidebar stays on the left); drag a file from the sidebar or Finder to an edge of a pane, or use "在分屏中打开"
+- Every menu command and the reading keys can be rebound in Settings › 快捷键
 - Not an editor: ⌘E opens the file in an external editor
 - Not planned: Quick Look extension
 
@@ -24,28 +26,31 @@ A native macOS reader for anything Notepad would open: double-click a `.md`, `.t
 - Drag a file out of the sidebar into another app: text fields get its absolute path, file targets get the file
 - Command line: `folio .` opens the current folder, `folio <file>` opens a file (installed from Settings)
 - Global shortcut (default ⌥Space) brings up a panel of recently opened folders from any app
-- Session restore: relaunching returns to the last folder, file and scroll position
+- Session restore: relaunching returns to the last windows, files, scroll positions and split panes; Settings › 通用 › 启动 can show the welcome window instead
 
 ### Finding and navigating
 
-- ⌘P fuzzy jump across file names and headings; `file#heading` narrows to one file's headings
-- ⇧⌘F full-text search across the folder, results grouped by file; picking one opens the file and highlights the hit
-- Keyboard: `j`/`k` scroll, `[`/`]` jump between headings, `gg`/`G` go to top/bottom
+- ⌘P fuzzy jump across file names and headings in the window's folder and its subfolders; `file#heading` narrows to one file's headings
+- ⇧⌘F full-text search across the folder and its subfolders, results grouped by file; picking one opens the file and highlights the hit
+- Both search the folder the window was opened on: in a git repository the files git lists (so `.gitignore` applies), elsewhere everything except hidden, dependency and build folders, up to 5,000 files. The sidebar stays flat: it lists the open file's own folder
+- Keyboard: `j`/`k` scroll, `[`/`]` jump between headings, `gg`/`G` go to top/bottom (all rebindable)
+- In ⌘P, ⌥↩ opens the pick in a new pane; the same panel picks the file for "在分屏中打开…" (⌥⌘P) and "与…对比…"
 
 ### Reading
 
-- File timeline (⌥⌘T): earlier versions of the file, from git when the file is tracked, otherwise from Folio's local snapshots; each version is shown as a diff against the current file
-- Two files side by side, with differences marked (switchable off)
-- Private annotations: highlights and notes are stored in Folio's own data folder, never written back to the file
+- File timeline (⌥⌘T, or the clock button in the header): earlier versions of the file, from git when the file is tracked (renames followed, uncommitted changes shown as the newest entry), otherwise from Folio's local snapshots; each version is shown as a diff against the current file, merged or side by side
+- Compare: two files in two panes with their lines aligned, differences marked (⇧⌘D switches the marking), scrolling together; from a sidebar file's "与当前文件对比" or "与…对比…"
+- Private annotations: select text for a bar with four highlight colors, 添加笔记 and 拷贝 (also "高亮" and "添加笔记…" in the selection's context menu). The notes card in the right column (⌥⌘A) lists them in document order. Each one is kept by its passage and the text around it, so it follows the passage when an agent rewrites the file; when the passage is gone it is listed under "N 条批注找不到原文" to copy or delete. Stored in Folio's own data folder, never written back to the file
 - YAML frontmatter is hidden except for one quiet "更新于 …" line above the document; the full block is visible in source view (⌘U)
 
 ### Performance
 
-- 10 MB logs and JSON files with thousands of lines open in about a second, using virtualized rendering; logs keep appending live (tail -f)
+- 10 MB logs and JSON files with thousands of lines open in about a second, using virtualized rendering; logs keep appending live (tail -f). Measured on an Apple Silicon Mac: a 10 MB log (104,000 lines) shows its end in about 0.1 s and each append in about 0.1 s; 10 MB of pretty-printed JSON opens in about 0.15 s. A 4 MB Markdown file with 40,000 headings takes 2–4 s, since Markdown is rendered whole
 
 ### Export
 
-- ⌘C on a selection copies rich text (with a plain-text fallback), so pasting into Feishu, Notion or mail keeps the formatting; "拷贝为 Markdown" copies the source; "拷贝全文为富文本" copies the whole document
+- ⌘C on a selection copies rich text (with a plain-text fallback), so pasting into Feishu, Notion or mail keeps the formatting; "拷贝为 Markdown" copies the source; "拷贝全文为富文本" copies the whole document. The copied HTML carries its own styles (light syntax colors, code blocks, tables, quotes); formulas are copied once, as `$TeX$`; task boxes become ☑/☐; the copy buttons and the "更新于" line are left out
+- Optional: copy a mouse selection as soon as it is made (Settings › 通用 › 阅读 › 选中文字后自动拷贝, off by default)
 
 ## Implementation
 
@@ -53,30 +58,35 @@ A native macOS reader for anything Notepad would open: double-click a `.md`, `.t
 
 - macOS 26 or later (Liquid Glass via `.glassEffect()` and native controls), Swift 6, SwiftUI app lifecycle; AppKit where SwiftUI falls short (window tabbing and restoration, drag out with multiple pasteboard types, global hotkey, context menus on web content)
 - Xcode project `Folio.xcodeproj`, no third-party Swift packages unless a step really needs one
-- Rendering: one `WKWebView` per window renders every file type. Bundled offline in the app: markdown-it (GFM plugins), highlight.js, KaTeX. Swift passes the text in, JS renders it; the outline, search results and scroll position go back over a `WKScriptMessageHandler`. A pre-warmed web view keeps cold start under half a second.
-- Large files (over ~1 MB, or logs): the JS side renders a virtualized line list instead of the whole document
-- File watching: `DispatchSource` on the file descriptor; on rename or delete (atomic saves by editors and agents) reopen by path, and fall back to the "file moved/deleted" state. The folder list uses FSEvents.
+- Rendering: one `WKWebView` per window renders every file type. Bundled offline in the app: markdown-it (GFM plugins), highlight.js, KaTeX. Swift passes the text in, JS renders it; the outline, search results and scroll position go back over a `WKScriptMessageHandler`. The calls and messages are typed on the Swift side (`PageCall`, `PageMessage` in `Reader/PageProtocol.swift`). A pre-warmed web view keeps cold start under half a second. The page's CSP allows only the app's own scripts, so inline HTML in a document can never run code, even past the sanitizer; images may load from anywhere.
+- Large files: code, logs and plain text over 1 MB are shown as line views, which keep only the visible rows in the DOM once a file has more than 5,000 lines; code over 1 MB has no syntax colors. Markdown is always rendered whole. A log that grows is read from its new bytes only, and only the new lines are formatted
+- File watching: `DispatchSource` on the file descriptor; on rename or delete (atomic saves by editors and agents) reopen by path, and fall back to the "file moved/deleted" state. Files are read, not memory-mapped, since they are often being written. The folder list uses FSEvents and refreshes only for changes directly in the folder.
 - Encoding: BOM, then UTF-8, then GB18030 (`CFStringConvertEncodingToNSStringEncoding`); binary is detected by NUL bytes in the first 8 KB
 - Data folder `~/Library/Application Support/Folio/`: annotations and session state in SQLite (system `libsqlite3`), local snapshots as content-addressed files
 - Timeline: `/usr/bin/git log --follow` and `git show` when the file is in a repo, otherwise local snapshots
 - Global shortcut: Carbon `RegisterEventHotKey`
 - CLI: a `folio` shell script inside the app bundle that calls `open -b <bundle id>`; Settings symlinks it into `/usr/local/bin`
-- Not sandboxed (folder listing, git, CLI); Developer ID signed and notarized, released on GitHub Releases
+- Not sandboxed (folder listing, git, CLI). Release builds are signed with the local Apple Development certificate (team DY725KK25V), so the signature stays the same between builds and Launch Services keeps Folio as the default app; Debug builds stay ad-hoc, so tests never touch the keychain. Not notarized (no Developer ID): `tools/package.sh` builds Release and zips it to `build/release/`; on another Mac the app has to be allowed once in System Settings › Privacy & Security
+- Split view: the window's model (`ReaderModel`) holds the sidebar, the header and 1–4 panes (`Pane`), each with its own document, web view, outline and search; the header and sidebar act on the focused pane
+- Diff: a Swift line diff (Myers, `History/LineDiff.swift`) feeds both the timeline and compare; the page only draws it
+- Local snapshots: taken when Folio sees an open file change (not for git-tracked files, logs or files over 2 MB); changes within a minute are folded into one; each file keeps its newest 50 or 30 days, 500 MB in all
 
 ### Layout
 
 ```
 Folio/
   App/          FolioApp, window and session restore, menus and shortcuts
-  Document/     loading, encoding detection, file type, watcher
-  Folder/       folder listing (FSEvents), sort by mtime, filter
-  Reader/       WKWebView host, Swift <-> JS bridge
+  Document/     the open file (DocumentState): loading, encoding detection, file type, watcher
+  Folder/       folder listing (FSEvents), sort by mtime, filter; the recursive index for ⌘P and ⇧⌘F
+  Reader/       the window's model and its panes, split layout, WKWebView host, Swift <-> JS bridge and its protocol
   Sidebar/      outline, files list, divider
   Search/       in-document search, ⌘P, folder search
   History/      git timeline, local snapshots, diff
-  Annotations/  highlights and notes store
-  Settings/
-  Web/          bundled HTML/CSS/JS: markdown-it, highlight.js, KaTeX, renderer, virtual list
+  Annotations/  highlights and notes: model, store, notes card
+  Settings/     settings tabs, the shortcut store and its recorder
+  Web/          the page: index.html and style.css, plus renderer.js, errors.js and vendor/ built by tools/web
+tools/web/      src/ holds the renderer's modules (render, markdown, lines, search, outline, diff, annotations, copy, …); build.mjs bundles them and the npm dependencies; test/ has node tests for the pure ones
+tools/package.sh   Release build, zipped
 ```
 
 ### Milestones
@@ -87,6 +97,8 @@ Folio/
 4. Opening: welcome window, settings, default-app setup, session restore, global shortcut panel, CLI. Boards: Welcome, Settings, Launcher.
 5. Reading extras: timeline, compare, annotations, frontmatter date line. Boards: Timeline, Compare, Annotate.
 6. Performance pass on 10 MB files, rich-text copy, signing and release.
+
+Milestones 1–6 are done, plus split view, rebindable shortcuts, auto-copy and the startup choice (see `docs/feature-plan.md`). Not done: checking every board against the running app in light and dark.
 
 Each milestone ends with the app runnable and checked against its boards in both light and dark.
 
@@ -142,14 +154,18 @@ Glass backgrounds, shadows and highlight colors are in each board's `renderVals(
 - ⌘P results are grouped as files, then headings; matched characters are bold in the accent color. With `#` in the query, a "标题" tag appears in the field and only headings are listed.
 - Folder search replaces the sidebar with a search field and grouped results (line number plus snippet); the reading area shows the picked file with the hit marked the same way as in-document search.
 - The global shortcut panel lists folders with the file last read in each; choosing one reopens that file. "打开其他文件夹…" sits at the bottom.
-- The timeline is a glass panel on the right of the window; the diff shows both line numbers, +/− counts in the header, and a 合并/并排 switch. A chip says whether the history comes from Git or local snapshots. Snapshots are taken when Folio sees the file change and live in its own data folder.
+- The right column (⌥⌘I, the header's sidebar.right button) follows Claude's desktop app rather than the boards: search, notes and the timeline are cards stacked in one full-height column on the sidebar material, each folded by its title row and reordered by its grip; the column scrolls on its own, and the page's scroll bar sits at the window's right edge past it. It replaced separate glass panels and header buttons for each.
+- The timeline lists versions without changing the page; picking one shows its diff, which shows both line numbers, +/− counts in the header, and a 合并/并排 switch. A chip says whether the history comes from Git or local snapshots. Snapshots are taken when Folio sees the file change and live in its own data folder.
 - Side-by-side compare aligns the two files; changed lines are tinted yellow, added green, removed red, and the missing side is hatched. "标出差异" turns the tint and padding off to just read two files next to each other.
-- Annotations: selecting text shows a small toolbar (four highlight colors, 添加笔记, 拷贝). Notes sit in the right margin next to their highlight; the toolbar button in the window header hides them.
-- Settings gain a "快速打开" group (global shortcut, install the `folio` command) and "启动时恢复上次的窗口".
+- Annotations: selecting text shows a small toolbar (four highlight colors, 添加笔记, 拷贝). The notes are a card in the right column; their entries are in document order and numbered like small badges after the highlights. The board puts each note beside its line in the margin; a list was chosen so notes stay readable in narrow split panes.
+- Header: 查找 · 批注 · 时间线 · ⋯. The ⋯ menu holds 在编辑器中打开 (⌘E still works from the menu bar), 共享…, 在分屏中打开…, 与…对比…, 显示源码 and 设置…. No permanent gear button: Settings is also in the welcome window and at the end of the blank-area context menu.
+- Split panes: each pane has a small title row (file name, × on hover) once there are two; the focused one's is in the accent color. Files already open in another pane get a dot in the sidebar.
+- Settings tabs: 通用 (启动时显示, default apps, command line, reading, file updates), 外观, 快捷键 (every command, grouped, with ↺ per row and 全部恢复默认).
 - Spec only, no screen: the CLI itself, session restore, `j`/`k`/`[`/`]`/`gg`/`G`, virtualized rendering for large files, rich-text copy formats.
 
 ## Development
 
 - Build and run: open `Folio.xcodeproj` in Xcode, or `xcodebuild -scheme Folio build`
-- Tests: `xcodebuild -scheme Folio test`. `FolioTests` is hosted in the app; the rules for what gets an e2e test are in `AGENTS.md`. Besides unit tests for encoding detection, file kinds, relative times, the file watcher and folder listing, `ReaderEndToEndTests` opens real windows and checks the rendered page (Markdown features, sanitizing, outline jumps, reload keeping scroll, log tail, a deleted file coming back, links), `SearchEndToEndTests` covers ⌘F, ⌘P and folder search, and `AppEndToEndTests` covers the welcome window, settings, session restore, the recent-folders panel and the `folio` command (run for real against the test host)
-- Web dependencies: the bundle in `Folio/Web/vendor` is committed, so building needs no node. After changing a dependency in `tools/web/package.json`, run `npm install && npm run build` in `tools/web`
+- Tests: `xcodebuild -scheme Folio test`. `FolioTests` is hosted in the app; the rules for what gets an e2e test are in `AGENTS.md`. Besides unit tests for encoding detection, log growth, file kinds, relative times, the file watcher, folder listing, the recursive file index, the SQLite store, the page messages, shortcuts, split layout, the line diff, git log parsing, snapshot retention and the date line, `ReaderEndToEndTests` opens real windows and checks the rendered page (Markdown features, rich-text copy, sanitizing and the CSP, outline jumps, reload keeping scroll, annotations following their text, split view, compare, log tail, a deleted file coming back, links), `TimelineEndToEndTests` runs the timeline on a real git repository, `SearchEndToEndTests` covers ⌘F, ⌘P (⌥↩ included) and folder search, and `AppEndToEndTests` covers the welcome window, settings (auto-copy included), session restore with split panes, the recent-folders panel and the `folio` command (run for real against the test host). `cd tools/web && npm test` runs the node tests for the annotation anchoring
+- Release: `tools/package.sh` (may ask once for the keychain password to use the signing key)
+- Web code: the renderer's source is `tools/web/src`; `Folio/Web/renderer.js`, `errors.js` and `vendor/` are built from it and committed, so building the app needs no node. After editing `src/`, run `npm run build:renderer` in `tools/web`; after changing a dependency in `tools/web/package.json`, `npm install && npm run build`

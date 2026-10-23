@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "build:renderer": "node build.mjs renderer",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@vscode/markdown-it-katex": "1.1.2",

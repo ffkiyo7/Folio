@@ -45,7 +45,12 @@ enum WebContextMenu {
             menu.addItem(copy)
         }
         if model.kind.isMarkdown && !model.showSource {
-            menu.addItem(ActionMenuItem("拷贝为 Markdown", key: "c", modifiers: [.command, .shift]) { model.copySelectionAsMarkdown() })
+            menu.addItem(ActionMenuItem("拷贝为 Markdown", shortcut: .copyMarkdown) { model.copySelectionAsMarkdown() })
+        }
+        if model.focused.annotatable {
+            menu.addItem(.separator())
+            menu.addItem(ActionMenuItem("高亮") { model.annotateSelection(withNote: false) })
+            menu.addItem(ActionMenuItem("添加笔记…") { model.annotateSelection(withNote: true) })
         }
         let q = quoted(text)
         var tail: [NSMenuItem] = []
@@ -74,6 +79,11 @@ enum WebContextMenu {
 
     private static func linkMenu(_ menu: NSMenu, url: URL, raw: String, model: ReaderModel) {
         menu.addItem(ActionMenuItem("打开") { model.followLink(url.absoluteString, newWindow: false) })
+        if url.isFileURL && FileKind.isOpenable(url) && !url.hasDirectoryPath {
+            let split = ActionMenuItem("在分屏中打开") { model.followLink(url.absoluteString, newWindow: false, newPane: true) }
+            split.isEnabled = model.panes.count < ReaderModel.maxPanes || model.pane(showing: url) != nil
+            menu.addItem(split)
+        }
         menu.addItem(ActionMenuItem("在新窗口中打开") { model.followLink(url.absoluteString, newWindow: true) })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem("拷贝链接") {
@@ -92,23 +102,25 @@ enum WebContextMenu {
 
     private static func blankMenu(_ menu: NSMenu, model: ReaderModel) {
         let fm = FileManagerApp.current
-        menu.addItem(ActionMenuItem("拷贝路径", key: "c", modifiers: [.command, .option]) { model.copyPath() })
-        menu.addItem(ActionMenuItem("拷贝文件名") { model.copyFileName() })
-        menu.addItem(ActionMenuItem("拷贝全文为富文本") { model.copyAllAsRichText() })
+        menu.addItem(ActionMenuItem("拷贝路径", shortcut: .copyPath) { model.copyPath() })
+        menu.addItem(ActionMenuItem("拷贝文件名", shortcut: .copyFileName) { model.copyFileName() })
+        menu.addItem(ActionMenuItem("拷贝全文为富文本", shortcut: .copyRichText) { model.copyAllAsRichText() })
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem("在编辑器中打开", key: "e") { model.openInEditor() })
-        menu.addItem(ActionMenuItem(fm.revealTitle, key: "r", modifiers: [.command, .shift]) { model.reveal() })
+        menu.addItem(ActionMenuItem("在编辑器中打开", shortcut: .openInEditor) { model.openInEditor() })
+        menu.addItem(ActionMenuItem(fm.revealTitle, shortcut: .reveal) { model.reveal() })
         menu.addItem(.separator())
         if model.kind.isMarkdown {
-            let source = ActionMenuItem("显示源码", key: "u") { model.toggleSource() }
+            let source = ActionMenuItem("显示源码", shortcut: .toggleSource) { model.toggleSource() }
             source.state = model.showSource ? .on : .off
             menu.addItem(source)
         }
-        let outline = ActionMenuItem("显示大纲", key: "s", modifiers: [.control, .command]) { model.toggleSidebar() }
+        let outline = ActionMenuItem("显示大纲", shortcut: .toggleSidebar) { model.toggleSidebar() }
         outline.state = model.sidebarVisible ? .on : .off
         menu.addItem(outline)
         menu.addItem(.separator())
         if let url = model.fileURL { menu.addItem(shareItem([url])) }
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("设置…") { SettingsWindow.show() })
     }
 
     private static func shareItem(_ items: [Any]) -> NSMenuItem {

@@ -6,10 +6,17 @@ import XCTest
 final class ReaderEndToEndTests: XCTestCase {
     let folder = TempFolder()
     private var controllers: [ReaderWindowController] = []
+    private var layout: SavedInspectorLayout?
+
+    override func setUp() async throws {
+        layout = SavedInspectorLayout()
+    }
 
     override func tearDown() async throws {
         for c in controllers { c.close() }
         controllers = []
+        WelcomeWindowController.close()
+        layout?.restore()
     }
 
     private func openWindow(_ url: URL) -> ReaderModel {
@@ -66,18 +73,46 @@ final class ReaderEndToEndTests: XCTestCase {
 
         let checks: [String: String] = [
             "front matter hidden": "!document.body.innerText.includes('title: hidden')",
+            "date line": "document.querySelector('.md > .doc-date').textContent.startsWith('更新于 ')",
             "code block highlighted": "document.querySelectorAll('.codeblock .hljs-keyword').length === 1",
             "table wrapped": "document.querySelectorAll('.table-wrap table').length === 1",
             "task list": "document.querySelectorAll('.task-list-item input[type=checkbox]').length === 2",
             "math": "document.querySelectorAll('.katex').length > 0",
             "no script": "document.querySelectorAll('#root script').length === 0",
             "no handlers": "document.querySelector('#root img').getAttribute('onerror') === null",
-            "nothing ran": "window.bad === undefined"
+            "nothing ran": "window.bad === undefined",
+            // 拷贝全文为富文本: styles inlined, each formula once as TeX, task boxes as characters, no controls.
+            "rich copy": """
+            (() => { const r = Folio.documentRich(); return r.html.includes('color:#9B2393') && !r.html.includes('class=')
+              && r.html.split('$e^{i\\\\pi}$').length === 2 && !r.html.includes('更新于') && !r.html.includes('拷贝代码')
+              && r.text.split('e^{i\\\\pi}').length === 2 && r.text.includes('☑ done') && r.text.includes('☐ todo') })()
+            """,
+            // ⌘C on part of the document: the same, for the selection.
+            "rich selection copy": """
+            (() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.codeblock code'));
+              const s = getSelection(); s.removeAllRanges(); s.addRange(r); const dt = new DataTransfer();
+              document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
+              const h = dt.getData('text/html');
+              return h.startsWith('<pre style=') && h.includes('color:#9B2393') && dt.getData('text/plain') === 'let a = 1' })()
+            """
         ]
         for (name, expr) in checks {
             let ok = await js(model, expr) as? Bool
             XCTAssertEqual(ok, true, name)
         }
+
+        // Past the sanitizer, the page's CSP still runs no inline script or handler.
+        _ = await js(model, """
+        (() => {
+          const s = document.createElement('script'); s.textContent = 'window.bad = 3'; document.body.appendChild(s);
+          const d = document.createElement('div'); d.innerHTML = '<img src="nope.png" onerror="window.bad = 4">';
+          document.body.appendChild(d);
+          return true;
+        })()
+        """)
+        try? await Task.sleep(for: .milliseconds(400))
+        let ran = await js(model, "window.bad === undefined") as? Bool
+        XCTAssertEqual(ran, true, "CSP blocks inline scripts")
     }
 
     func testOutlineClickScrollsToHeading() async {
@@ -127,6 +162,113 @@ final class ReaderEndToEndTests: XCTestCase {
         """)
         let markdown = await js(model, "Folio.selectionMarkdown()") as? String
         XCTAssertEqual(markdown, "First **bold** para.\n\nSecond para.")
+    }
+
+    // MARK: Annotations
+
+    func testAnnotationFollowsItsTextAndIsKeptWhenLost() async {
+        let url = folder.write("notes.md", "# Notes\n\nKeep the cold start under half a second.\n\nAnother paragraph.")
+        var model = openWindow(url)
+        await waitRendered(model, "document.querySelectorAll('.md p').length === 2")
+        _ = await js(model, """
+        (() => { const t = document.querySelectorAll('.md p')[0].firstChild; const i = t.data.indexOf('half');
+          const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 'half a second'.length);
+          const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true })()
+        """)
+        model.annotateSelection(withNote: false)
+        await waitUntil("annotation placed") { model.focused.placedIDs.count == 1 }
+        let highlighted = "(() => { const h = CSS.highlights.get('folio-ann-yellow'); if (!h || h.size !== 1) return null;"
+            + " const r = [...h][0]; return r.toString() + '|' + r.startContainer.parentElement.closest('p').textContent })()"
+        var placed = await js(model, highlighted) as? String
+        XCTAssertEqual(placed, "half a second|Keep the cold start under half a second.")
+        var annotation = model.focused.annotations[0]
+        annotation.note = "measure first"
+        model.focused.update(annotation)
+
+        // The notes panel numbers the highlight.
+        model.showNotes()
+        await waitRendered(model, "document.querySelectorAll('#ann-layer .ann-no').length === 1")
+
+        // Text added above: the highlight moves with its passage.
+        folder.replaceAtomically("notes.md", "# Notes\n\nA new intro.\n\nKeep the cold start under half a second.\n\nAnother paragraph.")
+        await waitRendered(model, "document.querySelectorAll('.md p').length === 3")
+        placed = await js(model, highlighted) as? String
+        XCTAssertEqual(placed, "half a second|Keep the cold start under half a second.")
+
+        // The passage rewritten: the annotation is kept, listed as lost.
+        folder.replaceAtomically("notes.md", "# Notes\n\nA new intro.\n\nKeep the cold start fast.\n\nAnother paragraph.")
+        await waitUntil("lost") { model.focused.missingIDs == [annotation.id] }
+        XCTAssertTrue(model.focused.placedIDs.isEmpty)
+
+        // Reopened, it is still there with its note.
+        for c in controllers { c.close() }
+        controllers = []
+        model = openWindow(url)
+        await waitUntil("lost after reopening") { model.focused.missingIDs == [annotation.id] }
+        XCTAssertEqual(model.focused.annotations.map(\.note), ["measure first"])
+        model.focused.deleteAnnotation(annotation.id)
+        XCTAssertTrue(AnnotationStore.list(url.standardizedFileURL.path).isEmpty)
+    }
+
+    // MARK: Split view
+
+    func testDropOpensSplitAndClosingPaneKeepsTheOther() async {
+        let a = folder.write("a.md", "# A\n\nalpha")
+        let b = folder.write("b.md", "# B\n\nbeta")
+        let model = openWindow(a)
+        await waitRendered(model, "document.body.innerText.includes('alpha')")
+
+        // A file dropped on the right edge of the pane opens beside it and becomes the current pane.
+        model.handleDrop([b], zone: .insert(1))
+        XCTAssertEqual(model.panes.map { $0.fileURL?.lastPathComponent }, ["a.md", "b.md"])
+        XCTAssertEqual(model.fileURL?.lastPathComponent, "b.md")
+        await waitRendered(model, "document.body.innerText.includes('beta')")
+        let left = await model.panes[0].web.evaluate("document.body.innerText.includes('alpha')") as? Bool
+        XCTAssertEqual(left, true)
+        XCTAssertEqual(model.otherOpenFiles, [a.standardizedFileURL])
+
+        // A file that is already open focuses its pane instead of opening twice.
+        model.handleDrop([a], zone: .replace(1))
+        XCTAssertEqual(model.panes.count, 2)
+        XCTAssertEqual(model.focusedIndex, 0)
+
+        // ⌘W closes the current pane while there are two; the window stays.
+        model.closeFocusedPaneOrWindow()
+        XCTAssertEqual(model.panes.map { $0.fileURL?.lastPathComponent }, ["b.md"])
+        XCTAssertEqual(model.title, "b.md")
+        XCTAssertTrue(model.window?.isVisible == true)
+    }
+
+    func testCompareMarksDifferencesAndScrollsTogether() async {
+        let shared = (1...80).map { "Line \($0)" }
+        let a = folder.write("old.md", (["# Plan", "removed line"] + shared).joined(separator: "\n"))
+        let b = folder.write("new.md", (["# Plan"] + shared + ["added line"]).joined(separator: "\n"))
+        let model = openWindow(a)
+        await waitRendered(model, "document.querySelector('.md') !== null")
+
+        model.compare(with: b)
+        XCTAssertEqual(model.panes.map { $0.fileURL?.lastPathComponent }, ["old.md", "new.md"])
+        XCTAssertTrue(model.markDifferences)
+        let left = model.panes[0], right = model.panes[1]
+        await waitUntil("both sides marked") {
+            let marked = await left.web.evaluate("document.querySelectorAll('.diff.left .del').length === 1") as? Bool
+            let added = await right.web.evaluate("document.querySelectorAll('.diff.right .add').length === 1") as? Bool
+            return marked == true && added == true
+        }
+        XCTAssertEqual(model.differenceCount, 2)
+        // Rows line up: the line missing on one side leaves a gap there.
+        let gaps = await right.web.evaluate("document.querySelectorAll('.diff.right .gap').length") as? Int
+        XCTAssertEqual(gaps, 1)
+
+        _ = await left.web.evaluate("(window.scrollTo(0, 600), true)")
+        await waitUntil("the other side follows") {
+            (await right.web.evaluate("Math.abs(window.scrollY - 600) < 2") as? Bool) == true
+        }
+
+        model.setMarkDifferences(false)
+        await waitUntil("documents back") {
+            (await right.web.evaluate("document.querySelector('.md') !== null") as? Bool) == true
+        }
     }
 
     // MARK: Other kinds

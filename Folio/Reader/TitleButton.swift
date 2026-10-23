@@ -84,12 +84,12 @@ enum PathMenu {
         let menu = NSMenu()
         let fm = FileManagerApp.current
         if model.fileURL != nil {
-            menu.addItem(ActionMenuItem("拷贝路径", key: "c", modifiers: [.command, .option], image: .symbol("doc.on.doc")) { model.copyPath() })
-            menu.addItem(ActionMenuItem("拷贝文件名", image: .symbol("doc")) { model.copyFileName() })
+            menu.addItem(ActionMenuItem("拷贝路径", shortcut: .copyPath, image: .symbol("doc.on.doc")) { model.copyPath() })
+            menu.addItem(ActionMenuItem("拷贝文件名", shortcut: .copyFileName, image: .symbol("doc")) { model.copyFileName() })
         }
-        menu.addItem(ActionMenuItem("拷贝所在文件夹的路径", image: .symbol("folder")) { model.copyFolderPath() })
+        menu.addItem(ActionMenuItem("拷贝所在文件夹的路径", shortcut: .copyFolderPath, image: .symbol("folder")) { model.copyFolderPath() })
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(fm.revealTitle, key: "r", modifiers: [.command, .shift], image: fm.icon) { model.reveal() })
+        menu.addItem(ActionMenuItem(fm.revealTitle, shortcut: .reveal, image: fm.icon) { model.reveal() })
 
         // Folder hierarchy, nearest first, up to the home folder (or the volume root outside it).
         var folder = model.fileURL?.deletingLastPathComponent() ?? model.folder?.url

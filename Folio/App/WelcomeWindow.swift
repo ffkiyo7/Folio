@@ -65,12 +65,16 @@ struct WelcomeView: View {
 
     private var intro: some View {
         VStack(spacing: 0) {
-            AppIconView(accent: accent.color)
-                .frame(width: 104, height: 104)
-                .padding(.top, 92)
+            // The app's own icon, so the welcome board shows what the Dock shows. The image has the system's
+            // margin around the tile: 128pt gives a tile of about 104pt.
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 128, height: 128)
+                .padding(.top, 80)
+                .accessibilityHidden(true)
             Text("Folio")
                 .font(.system(size: 26, weight: .bold))
-                .padding(.top, 22)
+                .padding(.top, 10)
                 .padding(.bottom, 4)
             Text("版本 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
                 .font(.system(size: 12))
@@ -78,6 +82,11 @@ struct WelcomeView: View {
             VStack(spacing: 8) {
                 Button { WindowManager.shared.showOpenPanel() } label: {
                     Label("打开文件…", systemImage: "folder")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(WelcomeButtonStyle(prominent: false))
+                Button { SettingsWindow.show() } label: {
+                    Label("设置…", systemImage: "gearshape")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(WelcomeButtonStyle(prominent: false))
@@ -209,39 +218,5 @@ private struct WelcomeButtonStyle: ButtonStyle {
             .glassEffect(prominent ? .identity : .regular.interactive(), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Rectangle())
-    }
-}
-
-/// Folio's mark: a page with a heading line on an accent tile (Welcome board).
-struct AppIconView: View {
-    var accent: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            let s = geo.size.width / 104
-            ZStack {
-                RoundedRectangle(cornerRadius: 24 * s, style: .continuous)
-                    .fill(LinearGradient(colors: [accent.opacity(0.55), accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .shadow(color: accent.opacity(0.35), radius: 13 * s, y: 10 * s)
-                UnevenRoundedRectangle(topLeadingRadius: 6 * s, bottomLeadingRadius: 6 * s, bottomTrailingRadius: 6 * s,
-                                       topTrailingRadius: 14 * s, style: .continuous)
-                    .fill(.white.opacity(0.96))
-                    .frame(width: 48 * s, height: 62 * s)
-                    .shadow(color: .black.opacity(0.12), radius: 3 * s, y: 2 * s)
-                    .overlay(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 4.5 * s) {
-                            Capsule().fill(accent).frame(width: 22 * s, height: 3 * s)
-                                .padding(.bottom, 2.5 * s)
-                            ForEach(Array([30.0, 26, 30, 18].enumerated()), id: \.offset) { _, w in
-                                Capsule().fill(.black.opacity(0.18)).frame(width: w * s, height: 2.5 * s)
-                            }
-                        }
-                        .padding(.leading, 9 * s)
-                        .padding(.top, 15 * s)
-                    }
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .accessibilityHidden(true)
     }
 }

@@ -4,7 +4,9 @@ import SwiftUI
 /// Settings values (Settings board). Views bind them with @AppStorage; the model reads them through here.
 enum Prefs {
     enum Key {
+        /// 启动时显示: true for 上次的窗口, false for 欢迎页.
         static let restoreSession = "restoreSession"
+        static let autoCopy = "autoCopy"
         static let autoReload = "autoReload"
         static let afterReload = "afterReload"
         static let reloadNotice = "reloadNotice"
@@ -97,6 +99,8 @@ enum Prefs {
     }
 
     static var restoreSession: Bool { bool(Key.restoreSession, default: true) }
+    /// 选中文字后自动拷贝: a mouse selection in a document is copied as ⌘C would.
+    static var autoCopy: Bool { bool(Key.autoCopy, default: false) }
     static var autoReload: Bool { bool(Key.autoReload, default: true) }
     static var reloadNotice: Bool { bool(Key.reloadNotice, default: true) }
     static var afterReload: AfterReload { value(Key.afterReload, default: .keep) }
@@ -121,13 +125,8 @@ enum Prefs {
     static var documentAccentHex: String { (documentAccent ?? AccentOption.current).hex }
 
     /// Body text settings for the renderer.
-    static var webStyle: [String: Any] {
-        [
-            "font": bodyFont.rawValue,
-            "size": fontSize,
-            "width": lineWidth.points,
-            "opacity": windowOpacity / 100
-        ]
+    static var pageStyle: PageStyle {
+        PageStyle(font: bodyFont, size: fontSize, width: lineWidth.points, opacity: windowOpacity / 100)
     }
 
     static func applyTheme() {

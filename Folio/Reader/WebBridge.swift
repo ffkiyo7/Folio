@@ -1,9 +1,10 @@
 import AppKit
 import WebKit
 
-/// Swift side of the renderer: sends text to Web/renderer.js and receives outline, links and copy requests.
-final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
-    struct ContextInfo {
+/// Swift side of the renderer: sends text to the page (PageCall) and receives outline, links and copy requests
+/// (PageMessage).
+final class WebBridge: NSObject, PageMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    struct ContextInfo: Equatable {
         var href: String?
         var rawHref: String?
         var text = ""
@@ -11,10 +12,11 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
 
     let view: ReaderWebView
     private let proxy: ScriptMessageProxy
-    weak var model: ReaderModel?
+    weak var pane: Pane?
+    private var model: ReaderModel? { pane?.owner }
 
     private var isReady: Bool
-    private var pending: [(String, [String: Any])] = []
+    private var pending: [PageCall] = []
     private(set) var context = ContextInfo()
 
     override init() {
@@ -27,30 +29,28 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
         view.navigationDelegate = self
         view.uiDelegate = self
         view.menuBuilder = { [weak self] menu, _ in
-            guard let self, let model = self.model else { return }
+            guard let self, let pane = self.pane, let model = self.model else { return }
+            pane.activate()
             WebContextMenu.rebuild(menu, context: self.context, model: model)
         }
+        view.onActivate = { [weak self] in self?.pane?.activate() }
     }
 
     // MARK: Calls into the page
 
-    func render(_ payload: [String: Any]) {
-        // Only the latest render matters; earlier ones still waiting are dropped.
-        pending.removeAll { $0.0 == "Folio.render(p)" || $0.0 == "Folio.append(p)" }
-        call("Folio.render(p)", ["p": payload])
+    /// Calls made before the page is ready wait for it; of the document changes, only the latest render matters.
+    func send(_ call: PageCall) {
+        if case .render = call { pending.removeAll(where: \.changesDocument) }
+        guard isReady else {
+            pending.append(call)
+            return
+        }
+        view.callAsyncJavaScript(call.script, arguments: call.arguments, in: nil, in: .page) { result in
+            #if DEBUG
+            if case .failure(let error) = result { print("Folio JS error:", call.script, error) }
+            #endif
+        }
     }
-
-    func append(_ text: String) { call("Folio.append(p)", ["p": text]) }
-    func scrollToHeading(_ id: String, smooth: Bool = false) {
-        call("Folio.scrollToHeading(p.id, p.smooth)", ["p": ["id": id, "smooth": smooth]])
-    }
-    func setStale(_ stale: Bool) { call("Folio.setStale(p)", ["p": stale]) }
-    func setAccent(_ hex: String) { call("Folio.setAccent(p)", ["p": hex]) }
-    func setStyle(_ style: [String: Any]) { call("Folio.setStyle(p)", ["p": style]) }
-
-    func pick(_ index: Int) { call("Folio.pick(p)", ["p": index]) }
-    func clearSearch() { call("Folio.clearSearch()", [:]) }
-    func reveal(line: Int, query: String) { call("Folio.reveal(p)", ["p": ["line": line, "query": query]]) }
 
     /// Runs after any render queued before it, so results always describe the current document.
     func search(_ query: String) async -> (Int, [DocumentSearch.Item]) {
@@ -70,63 +70,64 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
         return (result["count"] as? Int ?? items.count, items)
     }
 
+    /// The selection's Markdown source (its text outside Markdown).
+    func selectionMarkdown() async -> String? { await evaluate("Folio.selectionMarkdown()") as? String }
+    /// The whole document for 拷贝全文为富文本: HTML with its look inlined (empty outside Markdown), and plain text.
+    func documentRich() async -> (html: String, text: String)? {
+        guard let r = await evaluate("Folio.documentRich()") as? [String: Any],
+              let html = r["html"] as? String, let text = r["text"] as? String else { return nil }
+        return (html, text)
+    }
+
+    /// Any expression, for the queries above and for tests.
     func evaluate(_ expression: String) async -> Any? {
         guard isReady else { return nil }
         return try? await view.callAsyncJavaScript("return \(expression)", contentWorld: .page)
     }
 
-    private func call(_ body: String, _ args: [String: Any]) {
-        guard isReady else {
-            pending.append((body, args))
-            return
-        }
-        view.callAsyncJavaScript(body, arguments: args, in: nil, in: .page) { result in
-            #if DEBUG
-            if case .failure(let error) = result { print("Folio JS error:", body, error) }
-            #endif
-        }
-    }
-
     // MARK: Messages from the page
 
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
-        switch type {
-        case "ready":
+    func received(_ message: PageMessage) {
+        switch message {
+        case .ready:
             isReady = true
             let queued = pending
             pending = []
-            for (js, args) in queued { call(js, args) }
-        case "outline":
-            let items = (body["items"] as? [[String: Any]] ?? []).compactMap { item -> OutlineItem? in
-                guard let id = item["id"] as? String, let text = item["text"] as? String else { return nil }
-                return OutlineItem(id: id, level: item["level"] as? Int ?? 2, text: text)
-            }
-            model?.outline = items
-            if items.isEmpty { model?.currentHeading = nil }
-        case "heading":
-            model?.currentHeading = body["id"] as? String
-        case "anchor":
-            if let line = body["line"] as? Int {
-                model?.anchorChanged(ReaderModel.Anchor(line: line, delta: body["delta"] as? Double ?? 0))
-            }
-        case "link":
-            if let href = body["href"] as? String {
-                model?.followLink(href, newWindow: body["newWindow"] as? Bool ?? false)
-            }
-        case "copy":
-            if let text = body["text"] as? String {
-                Pasteboard.copy(text)
-                model?.showCopied("已拷贝代码")
-            }
-        case "error":
+            for call in queued { send(call) }
+        case .outline(let items):
+            pane?.outline = items
+            if items.isEmpty { pane?.currentHeading = nil }
+        case .heading(let id):
+            pane?.currentHeading = id
+        case .anchor(let anchor):
+            pane?.anchorChanged(anchor)
+        case .link(let href, let newWindow):
+            pane?.activate()
+            model?.followLink(href, newWindow: newWindow)
+        case .copy(let text):
+            Pasteboard.copy(text)
+            model?.showCopied("已拷贝代码")
+        case .context(let info):
+            context = info
+        case .scroll(let top):
+            if let pane { model?.paneScrolled(pane, to: top) }
+        case .metrics(let metrics):
+            pane?.scrollMetricsChanged(metrics)
+        case .annotate(let draft):
+            pane?.activate()
+            pane?.annotate(draft)
+        case .annotations(let found, let missing):
+            pane?.annotationsPlaced(found: found, missing: missing)
+        case .annotationClicked(let id):
+            if let pane { model?.annotationClicked(id, in: pane) }
+        case .copySelection:
+            // As ⌘C: the page's copy handler puts rich and plain text on the pasteboard.
+            NSApp.sendAction(#selector(NSText.copy(_:)), to: view, from: nil)
+            model?.showCopied("已拷贝")
+        case .error(let message, let location):
             #if DEBUG
-            print("Folio page error:", body["message"] ?? "", body["where"] ?? "")
+            print("Folio page error:", message, location)
             #endif
-        case "context":
-            context = ContextInfo(href: body["href"] as? String, rawHref: body["rawHref"] as? String, text: body["text"] as? String ?? "")
-        default:
-            break
         }
     }
 
@@ -137,6 +138,7 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
             return .allow
         }
         if action.navigationType == .linkActivated, let url = action.request.url {
+            pane?.activate()
             model?.followLink(url.absoluteString, newWindow: false)
         }
         return .cancel
@@ -151,11 +153,11 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         isReady = false
         webView.loadFileURL(WebViewPool.indexURL, allowingReadAccessTo: URL(fileURLWithPath: "/"))
-        model?.rerender()
+        pane?.rerender()
     }
 }
 
-struct OutlineItem: Identifiable, Equatable {
+struct OutlineItem: Identifiable, Equatable, Decodable {
     let id: String
     let level: Int
     let text: String

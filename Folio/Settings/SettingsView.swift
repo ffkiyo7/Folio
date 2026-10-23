@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings board: 通用 (default apps, quick open, reading, file updates) and 外观 (theme, accent, body text).
+/// Settings board: 通用 (default apps, the command line tool, reading, file updates), 外观 (theme, accent, body
+/// text) and 快捷键 (ShortcutSettings).
 struct SettingsView: View {
     /// Both tabs share one size: 外观's full height. 通用 is longer and scrolls.
     static let size = CGSize(width: 560, height: 600)
@@ -17,6 +18,9 @@ struct SettingsView: View {
             Tab("外观", systemImage: "paintpalette") {
                 AppearanceSettings()
             }
+            Tab("快捷键", systemImage: "keyboard") {
+                ShortcutSettings()
+            }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .tint(accent.color)
@@ -26,6 +30,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     private let defaults = DefaultApps.shared
     @AppStorage(Prefs.Key.restoreSession) private var restoreSession = true
+    @AppStorage(Prefs.Key.autoCopy) private var autoCopy = false
     @AppStorage(Prefs.Key.autoReload) private var autoReload = true
     @AppStorage(Prefs.Key.reloadNotice) private var reloadNotice = true
     @AppStorage(Prefs.Key.afterReload) private var afterReload: Prefs.AfterReload = .keep
@@ -36,6 +41,16 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
+            Section("启动") {
+                Picker(selection: $restoreSession) {
+                    Text("上次的窗口").tag(true)
+                    Text("欢迎页").tag(false)
+                } label: {
+                    Text("启动时显示")
+                    Text(restoreSession ? "回到上次的窗口、文件、滚动位置和分屏" : "显示欢迎页和最近打开的文件")
+                }
+            }
+
             Section("默认打开方式") {
                 ForEach(FileFamily.allCases) { family in
                     LabeledContent {
@@ -53,7 +68,7 @@ private struct GeneralSettings: View {
                 }
             }
 
-            QuickOpenSettings()
+            CommandLineSettings()
 
             Section("阅读") {
                 Picker("文件管理器", selection: $fileManager) {
@@ -75,9 +90,9 @@ private struct GeneralSettings: View {
                 Picker("点按文档里的 .md 链接时", selection: $linkTarget) {
                     ForEach(Prefs.LinkTarget.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle(isOn: $restoreSession) {
-                    Text("启动时恢复上次的窗口")
-                    Text("回到上次的文件夹、文件和滚动位置")
+                Toggle(isOn: $autoCopy) {
+                    Text("选中文字后自动拷贝")
+                    Text("用鼠标选中文档里的文字后，像 ⌘C 一样拷贝")
                 }
             }
 
@@ -114,17 +129,12 @@ private struct GeneralSettings: View {
     }
 }
 
-private struct QuickOpenSettings: View {
+/// The global shortcut that used to sit here is in 快捷键 now.
+private struct CommandLineSettings: View {
     private let tool = CommandLineTool.shared
 
     var body: some View {
-        Section("快速打开") {
-            LabeledContent {
-                HotKeyRecorder()
-            } label: {
-                Text("唤出最近的文件夹")
-                Text("在任何 app 里按下，弹出最近打开过的文件夹")
-            }
+        Section("命令行") {
             LabeledContent {
                 if tool.isInstalled {
                     Label("已安装", systemImage: "checkmark")
@@ -280,5 +290,18 @@ private struct CheckLabelStyle: LabelStyle {
                 .foregroundStyle(.tint)
             configuration.title
         }
+    }
+}
+
+/// Settings from anywhere in the app: the app menu's own 设置… item (⌘,), which SwiftUI's Settings scene owns.
+/// Views in Folio's AppKit windows and AppKit menus have no openSettings action to call.
+enum SettingsWindow {
+    static func show() {
+        guard let menu = NSApp.mainMenu?.items.first?.submenu,
+              let index = menu.items.firstIndex(where: {
+                  $0.keyEquivalent == "," && $0.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask) == .command
+              }) else { return }
+        NSApp.activate()
+        menu.performActionForItem(at: index)
     }
 }

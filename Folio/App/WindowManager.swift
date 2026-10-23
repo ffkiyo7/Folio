@@ -15,13 +15,15 @@ final class WindowManager {
     /// Windows closing because the app quits stay in the saved session.
     @ObservationIgnored var isTerminating = false
 
-    /// Folders always get a new window; a file already open somewhere brings that window forward.
+    /// Folders always get a new window; a file already open in a pane somewhere brings that window forward and
+    /// focuses the pane.
     func open(_ urls: [URL]) {
         for url in urls {
             let url = url.standardizedFileURL
-            if !url.isDirectory, let existing = controllers.first(where: { $0.model.fileURL == url }) {
+            if !url.isDirectory, let existing = controllers.first(where: { $0.model.pane(showing: url) != nil }) {
                 existing.showWindow(nil)
                 existing.window?.makeKeyAndOrderFront(nil)
+                if let pane = existing.model.pane(showing: url) { existing.model.select(pane) }
             } else {
                 openInNewWindow(url)
             }
@@ -29,9 +31,10 @@ final class WindowManager {
         NSApp.activate()
     }
 
-    /// `frame` and `anchor` put a restored window back where it was.
-    func openInNewWindow(_ url: URL, frame: NSRect? = nil, anchor: ReaderModel.Anchor? = nil) {
-        let model = ReaderModel(url: url)
+    /// `frame`, `anchor` and `root` put a restored window back where it was.
+    @discardableResult
+    func openInNewWindow(_ url: URL, frame: NSRect? = nil, anchor: ReaderModel.Anchor? = nil, root: URL? = nil) -> ReaderModel {
+        let model = ReaderModel(url: url, root: root)
         model.restoreAnchor = anchor
         let controller = ReaderWindowController(model: model)
         if let frame, let window = controller.window, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
@@ -44,6 +47,7 @@ final class WindowManager {
         controllers.append(controller)
         controller.showWindow(nil)
         WelcomeWindowController.close()
+        return model
     }
 
     func showOpenPanel() {
@@ -61,7 +65,10 @@ final class WindowManager {
     fileprivate func closed(_ controller: ReaderWindowController) {
         controllers.removeAll { $0 === controller }
         if keyModel === controller.model { keyModel = nil }
-        if !isTerminating { Session.scheduleSave() }
+        guard !isTerminating else { return }
+        Session.scheduleSave()
+        // Closing the last file goes back to the welcome window rather than leaving the app with no window.
+        if controllers.isEmpty { WelcomeWindowController.show() }
     }
 
     fileprivate func becameKey(_ controller: ReaderWindowController) {
@@ -105,6 +112,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) { Session.scheduleSave() }
+    func windowDidMiniaturize(_ notification: Notification) { Session.scheduleSave() }
     func windowDidEndLiveResize(_ notification: Notification) { Session.scheduleSave() }
 
     func windowWillClose(_ notification: Notification) {

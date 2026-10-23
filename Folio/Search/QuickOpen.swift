@@ -1,9 +1,26 @@
 import SwiftUI
 
-/// ⌘P: fuzzy jump across the folder's file names and Markdown headings (QuickOpen board).
-/// `file#heading` narrows to the headings of matching files.
+/// ⌘P: fuzzy jump across the file names and Markdown headings under the window's folder, subfolders included
+/// (QuickOpen board). `file#heading` narrows to the headings of matching files. The same panel picks the file
+/// for 在分屏中打开… and 与…对比….
 @Observable
 final class QuickOpen {
+    enum Purpose {
+        /// In the current pane; ⌥↩ opens it in a new pane instead.
+        case open
+        case split
+        /// Files only: the pick opens beside the current file with the differences marked.
+        case compare
+
+        var prompt: String {
+            switch self {
+            case .open: "跳转到文件或标题"
+            case .split: "在分屏中打开文件或标题"
+            case .compare: "选择要和当前文件对比的文件"
+            }
+        }
+    }
+
     struct Row: Identifiable, Equatable {
         enum Kind { case file, heading }
         let id: Int
@@ -11,7 +28,8 @@ final class QuickOpen {
         let url: URL
         let title: String
         let titleHits: [Int]
-        /// File rows: the folder. Heading rows: the file name (hits for `file#…`) and the heading level.
+        /// File rows: the subfolder the file is in (the folder itself at the top level). Heading rows: the file's
+        /// path (hits for `file#…`) and the heading level.
         let subtitle: String
         let subtitleHits: [Int]
         let headingIndex: Int?
@@ -29,17 +47,30 @@ final class QuickOpen {
         didSet { if query != oldValue { selection = 0 } }
     }
     var selection = 0
+    let purpose: Purpose
     private(set) var headings: [URL: [DocHeading]] = [:]
-    let files: [FolderFile]
+    /// Newest first. The folder's own files until the index of everything under `root` is built.
+    private(set) var files: [IndexedFile]
     let folderPath: String
 
-    init(folder: FolderModel?) {
-        files = folder?.files ?? []
-        folderPath = folder?.url.abbreviatedPath ?? ""
-        let markdown = files.filter { FileKind(url: $0.url).isMarkdown }.map(\.url)
+    /// `root` is the folder searched; it defaults to `folder`, the open file's.
+    init(folder: FolderModel?, root: URL? = nil, purpose: Purpose = .open) {
+        self.purpose = purpose
+        let root = (root ?? folder?.url)?.standardizedFileURL
+        if let folder, folder.url.standardizedFileURL == root {
+            files = folder.files.map { IndexedFile(url: $0.url, relativePath: $0.name, modified: $0.modified) }
+        } else {
+            files = []
+        }
+        folderPath = root?.abbreviatedPath ?? ""
+        guard let root else { return }
         Task { [weak self] in
-            let index = await Task.detached(priority: .userInitiated) { Self.loadHeadings(markdown) }.value
-            self?.headings = index
+            let (files, headings) = await Task.detached(priority: .userInitiated) {
+                let files = FileIndex.files(in: root)
+                return (files, Self.loadHeadings(files.filter { FileKind(url: $0.url).isMarkdown }.map(\.url)))
+            }.value
+            self?.files = files
+            self?.headings = headings
         }
     }
 
@@ -60,11 +91,11 @@ final class QuickOpen {
         var nextID = 0
         func id() -> Int { defer { nextID += 1 }; return nextID }
 
-        if let hash = query.firstIndex(of: "#") {
+        if let hash = query.firstIndex(of: "#"), purpose != .compare {
             r.scoped = true
             let fq = query[..<hash].trimmingCharacters(in: .whitespaces)
             let hq = query[query.index(after: hash)...].trimmingCharacters(in: .whitespaces)
-            var found: [(Double, FolderFile, DocHeading, [Int], [Int])] = []
+            var found: [(Double, IndexedFile, DocHeading, [Int], [Int])] = []
             for file in files {
                 guard let fh = Fuzzy.match(file.name, fq), let heads = headings[file.url] else { continue }
                 for h in heads {
@@ -80,11 +111,11 @@ final class QuickOpen {
         }
 
         let q = query.trimmingCharacters(in: .whitespaces)
-        var fileMatches: [(Double, Int, FolderFile, [Int])] = []
-        var headMatches: [(Double, FolderFile, DocHeading, [Int])] = []
+        var fileMatches: [(Double, Int, IndexedFile, [Int])] = []
+        var headMatches: [(Double, IndexedFile, DocHeading, [Int])] = []
         for (order, file) in files.enumerated() {
             if let fh = Fuzzy.match(file.name, q) { fileMatches.append((Fuzzy.score(fh), order, file, fh)) }
-            guard !q.isEmpty, let heads = headings[file.url] else { continue }
+            guard !q.isEmpty, purpose != .compare, let heads = headings[file.url] else { continue }
             for h in heads {
                 if let hh = Fuzzy.match(h.text, q) { headMatches.append((Fuzzy.score(hh) + 2, file, h, hh)) }
             }
@@ -94,24 +125,29 @@ final class QuickOpen {
         headMatches.sort { $0.0 < $1.0 }
         r.files = fileMatches.prefix(q.isEmpty ? 10 : 8).map { m in
             let ext = m.2.url.pathExtension
+            let subfolder = (m.2.relativePath as NSString).deletingLastPathComponent
             return Row(id: id(), kind: .file, url: m.2.url, title: m.2.name, titleHits: m.3,
-                       subtitle: folderPath, subtitleHits: [], headingIndex: nil,
+                       subtitle: subfolder.isEmpty ? folderPath : subfolder, subtitleHits: [], headingIndex: nil,
                        glyph: ext.isEmpty ? "T" : String(ext.prefix(2)).uppercased())
         }
         r.headings = headMatches.prefix(12).map { m in headingRow(id(), file: m.1, heading: m.2, hits: m.3, fileHits: []) }
         return r
     }
 
-    private func headingRow(_ id: Int, file: FolderFile, heading: DocHeading, hits: [Int], fileHits: [Int]) -> Row {
+    /// `fileHits` are in the file name, which ends the path shown.
+    private func headingRow(_ id: Int, file: IndexedFile, heading: DocHeading, hits: [Int], fileHits: [Int]) -> Row {
         let level = Self.levelNames[min(max(heading.level, 1), 6) - 1]
+        let offset = file.relativePath.count - file.name.count
         return Row(id: id, kind: .heading, url: file.url, title: heading.text, titleHits: hits,
-                   subtitle: file.name + " · " + level, subtitleHits: fileHits, headingIndex: heading.index, glyph: "#")
+                   subtitle: file.relativePath + " · " + level, subtitleHits: fileHits.map { $0 + offset },
+                   headingIndex: heading.index, glyph: "#")
     }
 }
 
 struct QuickOpenPanel: View {
     @Bindable var quickOpen: QuickOpen
-    let onPick: (QuickOpen.Row) -> Void
+    /// The row, and whether ⌥ was held (⌥↩, ⌥-click): in a new pane.
+    let onPick: (QuickOpen.Row, Bool) -> Void
     let onClose: () -> Void
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var scheme
@@ -126,11 +162,16 @@ struct QuickOpenPanel: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(.secondary)
-                TextField("跳转到文件或标题", text: $quickOpen.query)
+                TextField(quickOpen.purpose.prompt, text: $quickOpen.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 18))
                     .focused($focused)
-                    .onSubmit { if all.indices.contains(selection) { onPick(all[selection]) } }
+                    .onSubmit { if all.indices.contains(selection) { onPick(all[selection], false) } }
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.option), all.indices.contains(selection) else { return .ignored }
+                        onPick(all[selection], true)
+                        return .handled
+                    }
                     .onKeyPress(.downArrow) { move(1, count: all.count); return .handled }
                     .onKeyPress(.upArrow) { move(-1, count: all.count); return .handled }
                     .onExitCommand(perform: onClose)
@@ -194,7 +235,7 @@ struct QuickOpenPanel: View {
     }
 
     private func row(_ row: QuickOpen.Row, selected: Bool) -> some View {
-        Button { onPick(row) } label: {
+        Button { onPick(row, NSEvent.modifierFlags.contains(.option)) } label: {
             HStack(spacing: 12) {
                 Text(row.glyph)
                     .font(.system(size: row.glyph.count > 1 ? 10 : 13, weight: .bold))

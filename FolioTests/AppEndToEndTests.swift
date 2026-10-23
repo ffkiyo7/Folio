@@ -9,7 +9,7 @@ final class AppEndToEndTests: XCTestCase {
     private static let prefKeys = [
         Prefs.Key.restoreSession, Prefs.Key.autoReload, Prefs.Key.afterReload, Prefs.Key.reloadNotice,
         Prefs.Key.linkTarget, Prefs.Key.bodyFont, Prefs.Key.fontSize, Prefs.Key.lineWidth, Prefs.Key.windowOpacity,
-        Prefs.Key.documentAccent, AccentOption.storageKey
+        Prefs.Key.documentAccent, Prefs.Key.autoCopy, AccentOption.storageKey
     ]
     private var savedPrefs: [String: Any] = [:]
 
@@ -78,6 +78,10 @@ final class AppEndToEndTests: XCTestCase {
         // A second open of the same file brings its window forward instead of opening another.
         WindowManager.shared.open([url])
         XCTAssertEqual(readerModels.count, 1)
+
+        closeReaderWindows()
+        XCTAssertEqual(WelcomeWindowController.current?.window?.isVisible, true,
+                       "closing the last file goes back to the welcome window")
     }
 
     // MARK: Settings
@@ -102,7 +106,21 @@ final class AppEndToEndTests: XCTestCase {
         await waitRendered(model, "\(accent) === '#AF52DE'")
         set(Prefs.Key.windowOpacity, 70.0)
         await waitUntil("translucent window") { model.window?.isOpaque == false }
-        await waitRendered(model, "getComputedStyle(document.documentElement).backgroundColor.endsWith(', 0.7)')")
+        // The window paints the page color; the page's own sticky parts (line numbers) follow the opacity.
+        await waitRendered(model, "getComputedStyle(document.documentElement).getPropertyValue('--page-alpha').trim() === '0.7'")
+        let page = await js(model, "getComputedStyle(document.documentElement).backgroundColor") as? String
+        XCTAssertEqual(page, "rgba(0, 0, 0, 0)")
+
+        // 选中文字后自动拷贝: a mouse selection is copied at once.
+        set(Prefs.Key.autoCopy, true)
+        await waitUntil("copied on mouse up") {
+            _ = await self.js(model, """
+            (() => { const t = document.querySelector('.md h1').firstChild; const r = document.createRange();
+              r.setStart(t, 0); r.setEnd(t, 1); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+              document.querySelector('.md h1').dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return true })()
+            """)
+            return model.notice == .copied
+        }
     }
 
     // MARK: Session restore
@@ -119,6 +137,10 @@ final class AppEndToEndTests: XCTestCase {
         await waitUntil("anchor reported") { (long.anchor?.line ?? 0) > 0 }
         let line = long.anchor!.line
         let frame = long.window!.frame
+        // A second pane on the right, with the first pane focused and wider.
+        long.openInNewPane(folder.write("side.md", "# Side"))
+        long.widths = [0.6, 0.4]
+        long.focus(long.panes[0])
         Session.save()
         XCTAssertEqual(Session.load().count, 2)
 
@@ -127,6 +149,9 @@ final class AppEndToEndTests: XCTestCase {
         XCTAssertEqual(Set(readerModels.map { $0.fileURL?.lastPathComponent ?? $0.folder!.name }), ["long.md", "empty"])
         let restored = readerModels.first { $0.fileURL?.lastPathComponent == "long.md" }!
         XCTAssertEqual(restored.window?.frame, frame)
+        XCTAssertEqual(restored.panes.map { $0.fileURL?.lastPathComponent }, ["long.md", "side.md"])
+        XCTAssertEqual(restored.focusedIndex, 0)
+        XCTAssertEqual(restored.widths, [0.6, 0.4])
         await waitRendered(restored, "document.querySelectorAll('.md p').length === 200")
         let scrolled = await js(restored, "window.scrollY") as? Double ?? 0
         XCTAssertGreaterThan(scrolled, 3000)

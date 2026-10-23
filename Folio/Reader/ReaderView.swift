@@ -3,36 +3,59 @@ import UniformTypeIdentifiers
 import WebKit
 
 struct ReaderView: View {
+    /// The coordinate space drops and the pane area are measured in.
+    static let space = "reader"
+
     @Bindable var model: ReaderModel
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
     @AppStorage(Prefs.Key.documentAccent) private var documentAccent = ""
     @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
     @AppStorage("sidebarWidth") private var sidebarWidth: Double = 244
+    @AppStorage(InspectorSection.widthKey) private var inspectorWidth: Double = 300
 
-    /// The sidebar is one flush, full-height glass panel (not the floating inset one NavigationSplitView
-    /// draws), so the window is laid out by hand: sidebar | header over the document.
+    /// Three columns as tall as the window: the sidebar and the right column (Inspector) on the sidebar material,
+    /// the page between them. The sidebar is one flush panel (not the floating inset one NavigationSplitView draws),
+    /// so the window is laid out by hand. The header lies over the page and the right column, and everything below
+    /// it starts at the same height; the page's scroll bar is at the window's right edge.
     var body: some View {
         HStack(spacing: 0) {
             if model.sidebarVisible {
                 SidebarView(model: model)
-                    .padding(.top, 46) // below the traffic lights
-                    .overlay(alignment: .top) { WindowDragArea().frame(height: 46) }
+                    .padding(.top, ReaderHeader.height) // below the traffic lights
+                    .overlay(alignment: .top) { WindowDragArea().frame(height: ReaderHeader.height) }
                     .frame(width: sidebarWidth)
                     .background { SidebarMaterial().ignoresSafeArea() }
                     .overlay(alignment: .trailing) { SidebarEdge(width: $sidebarWidth) }
                     .transition(.move(edge: .leading))
             }
-            VStack(spacing: 0) {
-                ReaderHeader(model: model)
-                ReaderDetail(model: model)
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: ReaderHeader.height)
+                    if model.panes.count == 2 {
+                        CompareBar(model: model)
+                            .transition(.opacity)
+                    }
+                    PaneArea(model: model)
+                }
+                .background {
+                    // Below 100 % the page lets the desktop show through.
+                    Color(nsColor: Palette.documentBackground).opacity(opacity / 100)
+                        .ignoresSafeArea()
+                }
+                if model.inspectorVisible {
+                    Inspector(model: model)
+                        .transition(.move(edge: .trailing))
+                }
             }
-            .background {
-                // Below 100 % the page lets the desktop show through.
-                Color(nsColor: Palette.documentBackground).opacity(opacity / 100)
-                    .ignoresSafeArea()
+            .overlay(alignment: .top) { ReaderHeader(model: model) }
+            .overlay(alignment: .trailing) {
+                EdgeScroller(pane: model.focused, enabled: model.focused.content == .text)
+                    .frame(width: 14)
+                    .padding(.top, ReaderHeader.height)
             }
         }
         .ignoresSafeArea(edges: .top)
+        .coordinateSpace(.named(ReaderView.space))
         .tint(accent.color)
         .onDrop(of: [.fileURL], delegate: WindowDropDelegate(model: model))
         .overlay(alignment: .top) {
@@ -48,66 +71,43 @@ struct ReaderView: View {
         }
         .animation(.easeOut(duration: 0.15), value: model.quickOpen != nil)
         .overlay {
-            if model.isDropTargeted {
+            // Files show where they will land over the panes (PaneArea); folders open a new window.
+            if model.isDropTargeted && model.dropZone == nil {
                 DropOverlay(url: model.dropTarget)
                     .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
+        .onChange(of: model.panes.count, initial: true) { fitMinimumWidth() }
+        .onChange(of: model.sidebarVisible) { fitMinimumWidth() }
+        .onChange(of: model.inspectorVisible) { fitMinimumWidth() }
         .onChange(of: accent) { model.updateDocumentAccent() }
         .onChange(of: documentAccent) { model.updateDocumentAccent() }
         .onChange(of: opacity, initial: true) { _, value in model.setTranslucent(value < 100) }
     }
+
+    private func fitMinimumWidth() {
+        model.fitMinimumWidth(sidebar: model.sidebarVisible ? sidebarWidth : 0, inspector: model.inspectorVisible ? inspectorWidth : 0)
+    }
 }
 
-/// Title and path on the left, search and actions on the right, in the title bar's place.
-/// Dragging its empty space moves the window.
+/// Title and path on the left; on the right the right column's button (search, notes and the timeline are its
+/// cards) and ⋯. In the title bar's place, over the page and the right column; dragging its empty space moves the
+/// window.
 struct ReaderHeader: View {
+    static let height: Double = 52
+
     let model: ReaderModel
 
     var body: some View {
         HStack(spacing: 10) {
             TitleButton(model: model)
             Spacer(minLength: 12)
-            let searching = model.search.isOpen
-            // Kept in the window while closed so ⌘F focuses it at once: a field that only appears on ⌘F
-            // takes focus a few frames late, and the first keystrokes land in the sidebar filter.
-            DocumentSearchField(search: model.search)
-                .glassEffect(.regular, in: Capsule())
-                .frame(width: searching ? nil : 0)
-                .opacity(searching ? 1 : 0)
-                .disabled(!searching)
-                .accessibilityHidden(!searching)
-            if searching {
-                Button { model.search.close() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(width: 36, height: 36)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: Circle())
-                .help("关闭搜索")
-                .accessibilityLabel("关闭搜索")
-            }
             HStack(spacing: 0) {
-                if !model.search.isOpen {
-                    HeaderButton("查找", symbol: "magnifyingglass") { model.search.open() }
-                        .disabled(model.content != .text)
+                HeaderButton(model.inspectorVisible ? "隐藏右侧栏" : "显示右侧栏", symbol: "sidebar.right", on: model.inspectorVisible) {
+                    model.toggleInspector()
                 }
-                HeaderButton("在编辑器中打开", symbol: "square.and.pencil") { model.openInEditor() }
-                    .disabled(model.fileURL == nil)
-                if let url = model.fileURL {
-                    ShareLink(item: url) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 14, weight: .medium))
-                            .frame(width: 38, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("共享")
-                    .accessibilityLabel("共享")
-                }
+                MoreMenu(model: model)
             }
             .padding(.horizontal, 4)
             .glassEffect(.regular, in: Capsule())
@@ -115,20 +115,61 @@ struct ReaderHeader: View {
         // With the sidebar hidden, the traffic lights sit over the header's leading edge.
         .padding(.leading, model.sidebarVisible ? 10 : 78)
         .padding(.trailing, 12)
-        .frame(height: 52)
+        .frame(height: Self.height)
         .background(WindowDragArea())
         .animation(.easeOut(duration: 0.2), value: model.sidebarVisible)
+    }
+}
+
+/// ⋯ in the header: what is used less often than search, notes and the timeline. The shortcuts are in the
+/// menu bar.
+private struct MoreMenu: View {
+    let model: ReaderModel
+
+    var body: some View {
+        Menu {
+            Button("在编辑器中打开") { model.openInEditor() }
+                .disabled(model.fileURL == nil)
+            if let url = model.fileURL {
+                ShareLink("共享…", item: url)
+            }
+            Divider()
+            Button("在分屏中打开…") { model.showQuickOpen(.split) }
+                .disabled(!model.canPickFiles)
+            Button("与…对比…") { model.showQuickOpen(.compare) }
+                .disabled(!model.canPickFiles || model.content != .text)
+            if model.kind.isMarkdown && model.content == .text {
+                Divider()
+                Button(model.showSource ? "显示渲染结果" : "显示源码") { model.toggleSource() }
+            }
+            Divider()
+            Button("设置…") { SettingsWindow.show() }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 38, height: 36)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("更多")
+        .accessibilityLabel("更多")
     }
 }
 
 private struct HeaderButton: View {
     let title: String
     let symbol: String
+    /// A toggle that is on: drawn pressed.
+    var on = false
     let action: () -> Void
 
-    init(_ title: String, symbol: String, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, on: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
+        self.on = on
         self.action = action
     }
 
@@ -137,11 +178,13 @@ private struct HeaderButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .medium))
                 .frame(width: 38, height: 36)
+                .background(Capsule().fill(Color(nsColor: Palette.fieldFill)).padding(3).opacity(on ? 1 : 0))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(title)
         .accessibilityLabel(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -217,63 +260,6 @@ private struct SidebarEdge: View {
     }
 }
 
-struct ReaderDetail: View {
-    let model: ReaderModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if model.gone {
-                GoneBanner(model: model)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 4)
-                    .padding(.bottom, 6)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            ZStack(alignment: .topTrailing) {
-                WebReader(view: model.web.view)
-                    .opacity(model.content == .text ? 1 : 0)
-                stateView
-                if model.search.isOpen && model.search.showResults && !model.search.query.isEmpty {
-                    DocumentSearchResults(search: model.search)
-                        .padding(.top, 2)
-                        .padding(.trailing, 140)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.12), value: model.search.showResults)
-        }
-        .animation(.easeOut(duration: 0.2), value: model.gone)
-    }
-
-    @ViewBuilder private var stateView: some View {
-        switch model.content {
-        case .empty:
-            StateMessage(
-                symbol: "doc",
-                title: "这个文件还是空的",
-                message: "有内容写入后会自动显示在这里。"
-            )
-        case .binary:
-            StateMessage(
-                symbol: "doc.questionmark",
-                title: "这看起来不是文本文件",
-                message: "它可能是图片、压缩包或其他二进制文件。也可以像记事本那样硬打开，内容多半是乱码。",
-                action: ("仍以文本打开", { model.openAsTextAnyway() })
-            )
-        case .failed(let message):
-            StateMessage(symbol: "exclamationmark.triangle", title: "无法打开这个文件", message: message)
-        case .noFile:
-            StateMessage(
-                symbol: "folder",
-                title: "这个文件夹里没有可以打开的文件",
-                message: "有文本文件出现后会自动打开。"
-            )
-        case .loading, .text:
-            EmptyView()
-        }
-    }
-}
-
 struct WebReader: NSViewRepresentable {
     let view: ReaderWebView
 
@@ -283,7 +269,9 @@ struct WebReader: NSViewRepresentable {
 
 // MARK: - Drop target
 
-/// Dropping files or folders on the window (DragDrop board). The web view passes drags through to here.
+/// Dropping files or folders on the window (DragDrop board). The web views pass drags through to here. Over the
+/// panes, a file's drop point decides whether it replaces a pane's file or opens a new pane beside it
+/// (PaneLayout.zone); folders open in a new window.
 struct WindowDropDelegate: DropDelegate {
     let model: ReaderModel
 
@@ -292,31 +280,42 @@ struct WindowDropDelegate: DropDelegate {
     func dropEntered(info: DropInfo) {
         model.isDropTargeted = true
         model.dropTarget = nil
+        model.dropZone = nil
         guard let provider = info.itemProviders(for: [.fileURL]).first else { return }
+        let location = info.location
         _ = provider.loadObject(ofClass: URL.self) { url, _ in
             Task { @MainActor in
-                if model.isDropTargeted { model.dropTarget = url }
+                guard model.isDropTargeted else { return }
+                model.dropTarget = url
+                model.updateDropZone(at: location)
             }
         }
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        model.updateDropZone(at: info.location)
+        return DropProposal(operation: .copy)
+    }
 
     func dropExited(info: DropInfo) {
         model.isDropTargeted = false
         model.dropTarget = nil
+        model.dropZone = nil
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        model.updateDropZone(at: info.location)
+        let zone = model.dropZone
         model.isDropTargeted = false
         model.dropTarget = nil
+        model.dropZone = nil
         let providers = info.itemProviders(for: [.fileURL])
         Task { @MainActor in
             var urls: [URL] = []
             for provider in providers {
                 if let url = await provider.loadFileURL() { urls.append(url) }
             }
-            model.handleDrop(urls)
+            model.handleDrop(urls, zone: zone)
         }
         return !providers.isEmpty
     }

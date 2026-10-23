@@ -106,7 +106,8 @@ struct FilesSection: View {
             ScrollView {
                 LazyVStack(spacing: 1) {
                     ForEach(filtered) { file in
-                        FileRow(file: file, current: file.url == model.fileURL, now: timeline.date, model: model)
+                        FileRow(file: file, current: file.url == model.fileURL, inOtherPane: model.otherOpenFiles.contains(file.url),
+                                now: timeline.date, model: model)
                     }
                     if filtered.isEmpty {
                         Text(folder.files.isEmpty ? "没有可以打开的文件" : "没有匹配的文件")
@@ -160,6 +161,8 @@ private struct SidebarHeaderLabelStyle: LabelStyle {
 private struct FileRow: View {
     let file: FolderFile
     let current: Bool
+    /// Open in another pane of the window: a dot before the icon.
+    let inOtherPane: Bool
     let now: Date
     let model: ReaderModel
 
@@ -169,6 +172,15 @@ private struct FileRow: View {
                 .resizable()
                 .frame(width: 16, height: 16)
                 .frame(width: 18)
+                .overlay(alignment: .leading) {
+                    if inOtherPane {
+                        Circle()
+                            .fill(.tint)
+                            .frame(width: 5, height: 5)
+                            .offset(x: -8)
+                            .accessibilityLabel("已在其他窗格打开")
+                    }
+                }
             Text(file.name)
                 .font(.system(size: 12, weight: current ? .semibold : .regular))
                 .lineLimit(1)
@@ -197,6 +209,10 @@ private struct FileRow: View {
 
     @ViewBuilder private var menu: some View {
         Button("打开") { model.open(file.url) }
+        Button("在分屏中打开") { model.openInNewPane(file.url, at: model.focusedIndex + 1) }
+            .disabled(model.panes.count >= ReaderModel.maxPanes && model.pane(showing: file.url) == nil)
+        Button("与当前文件对比") { model.compare(with: file.url) }
+            .disabled(model.fileURL == nil || file.url == model.fileURL)
         Button("在新窗口中打开") { WindowManager.shared.openInNewWindow(file.url) }
         Divider()
         Button("拷贝路径") {

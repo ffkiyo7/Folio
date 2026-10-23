@@ -1,135 +1,145 @@
-// Folio's renderer. Swift calls window.Folio.* with the file's text; outline, links, copy requests and
-// context-menu details go back over the "folio" message handler.
+// Generated from tools/web/src by tools/web/build.mjs; edit the sources there.
 (() => {
-  'use strict';
-
-  const V = window.FolioVendor;
-  const root = document.getElementById('root');
-  const followBtn = document.getElementById('follow');
-  const VIRTUAL_MIN_LINES = 5000; // above this, line views only keep the visible rows in the DOM
-  const HIGHLIGHT_MAX = 1024 * 1024; // larger code files are shown without syntax colors
-
-  const post = (msg) => {
-    try { window.webkit.messageHandlers.folio.postMessage(msg); } catch (e) { /* not hosted by Folio */ }
+  // src/bridge.js
+  var V = window.FolioVendor;
+  var post = (msg) => {
+    try {
+      window.webkit.messageHandlers.folio.postMessage(msg);
+    } catch (e) {
+    }
   };
-  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const COPY_ICON = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"></rect><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"></path></svg>';
+  var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-  // ---------- Markdown ----------
+  // src/state.js
+  var root = document.getElementById("root");
+  var followBtn = document.getElementById("follow");
+  var VIRTUAL_MIN_LINES = 5e3;
+  var HIGHLIGHT_MAX = 1024 * 1024;
+  var S = {
+    kind: null,
+    text: "",
+    lines: null,
+    // source lines, for everything but Markdown
+    view: null,
+    // LineView for code, log and large text
+    heads: [],
+    // headings the outline lists
+    following: false,
+    lastHeading: null,
+    accent: null
+  };
+  var splitLines = (text) => text.replace(/\r\n?/g, "\n").split("\n");
 
-  const md = V.MarkdownIt({ html: true, linkify: true, typographer: false });
-  md.use(V.frontMatter, () => {});
+  // src/markdown.js
+  var COPY_ICON = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"></rect><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"></path></svg>';
+  var md = V.MarkdownIt({ html: true, linkify: true, typographer: false });
+  md.use(V.frontMatter, () => {
+  });
   md.use(V.footnote);
   md.use(V.taskLists, { enabled: false });
   md.use(V.katex, { throwOnError: false });
   md.use(V.alerts);
-
-  // Every block keeps its source line range, for scroll restore and "拷贝为 Markdown".
-  md.core.ruler.push('folio_lines', (state) => {
+  md.core.ruler.push("folio_lines", (state) => {
     for (const t of state.tokens) {
       if (t.map && t.block && t.nesting === 1) {
-        t.attrSet('data-line', String(t.map[0]));
-        t.attrSet('data-line-end', String(t.map[1]));
+        t.attrSet("data-line", String(t.map[0]));
+        t.attrSet("data-line-end", String(t.map[1]));
       }
     }
   });
-
-  const highlight = (code, lang) => {
+  var highlight = (code, lang) => {
     if (lang && V.hljs.getLanguage(lang)) {
-      try { return V.hljs.highlight(code, { language: lang, ignoreIllegals: true }).value; } catch (e) { /* fall through */ }
+      try {
+        return V.hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+      } catch (e) {
+      }
     }
     return esc(code);
   };
-
   md.renderer.rules.fence = (tokens, idx) => {
     const t = tokens[idx];
-    const info = (t.info || '').trim().split(/\s+/)[0] || '';
-    const lines = t.map ? ` data-line="${t.map[0]}" data-line-end="${t.map[1]}"` : '';
-    const label = info ? `<span class="cb-lang">${esc(info)}</span>` : '';
-    return `<div class="codeblock"${lines}><div class="cb-tools">${label}<button class="cb-copy" type="button" aria-label="拷贝代码" title="拷贝代码">${COPY_ICON}</button></div>` +
-      `<pre><code>${highlight(t.content, info.toLowerCase())}</code></pre></div>\n`;
+    const info = (t.info || "").trim().split(/\s+/)[0] || "";
+    const lines = t.map ? ` data-line="${t.map[0]}" data-line-end="${t.map[1]}"` : "";
+    const label = info ? `<span class="cb-lang">${esc(info)}</span>` : "";
+    return `<div class="codeblock"${lines}><div class="cb-tools">${label}<button class="cb-copy" type="button" aria-label="\u62F7\u8D1D\u4EE3\u7801" title="\u62F7\u8D1D\u4EE3\u7801">${COPY_ICON}</button></div><pre><code>${highlight(t.content, info.toLowerCase())}</code></pre></div>
+`;
   };
   md.renderer.rules.code_block = md.renderer.rules.fence;
-
-  const tableOpen = md.renderer.rules.table_open || ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
+  var tableOpen = md.renderer.rules.table_open || ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
   md.renderer.rules.table_open = (...args) => '<div class="table-wrap">' + tableOpen(...args);
-  const tableClose = md.renderer.rules.table_close || ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
-  md.renderer.rules.table_close = (...args) => tableClose(...args) + '</div>';
-
-  // Files are local and trusted only so far: inline HTML is kept, but nothing in it may run.
-  const sanitize = (frag) => {
-    frag.querySelectorAll('script, iframe, object, embed, frame, frameset, base, meta, link, form').forEach((el) => el.remove());
-    frag.querySelectorAll('*').forEach((el) => {
+  var tableClose = md.renderer.rules.table_close || ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
+  md.renderer.rules.table_close = (...args) => tableClose(...args) + "</div>";
+  var sanitize = (frag) => {
+    frag.querySelectorAll("script, iframe, object, embed, frame, frameset, base, meta, link, form").forEach((el) => el.remove());
+    frag.querySelectorAll("*").forEach((el) => {
       for (const a of Array.from(el.attributes)) {
         const n = a.name.toLowerCase();
-        if (n.startsWith('on') || ((n === 'href' || n === 'src' || n === 'xlink:href' || n === 'action') && /^\s*javascript:/i.test(a.value))) {
+        if (n.startsWith("on") || (n === "href" || n === "src" || n === "xlink:href" || n === "action") && /^\s*javascript:/i.test(a.value)) {
           el.removeAttribute(a.name);
         }
       }
     });
   };
-
-  const slug = (text) => text.trim().toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/\s+/g, '-') || 'section';
-
-  let heads = [];
-
-  const renderMarkdown = (text) => {
-    const tpl = document.createElement('template');
+  var slug = (text) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s+/g, "-") || "section";
+  var renderMarkdown = (text, dateLine) => {
+    const tpl = document.createElement("template");
     tpl.innerHTML = md.render(text);
     sanitize(tpl.content);
-    const article = document.createElement('article');
-    article.className = 'md';
-    article.appendChild(tpl.content);
-    const used = new Set(Array.from(article.querySelectorAll('[id]')).map((el) => el.id));
-    const all = Array.from(article.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    const article2 = document.createElement("article");
+    article2.className = "md";
+    if (dateLine) {
+      const date = document.createElement("div");
+      date.className = "doc-date";
+      date.textContent = dateLine;
+      article2.appendChild(date);
+    }
+    article2.appendChild(tpl.content);
+    const used = new Set(Array.from(article2.querySelectorAll("[id]")).map((el) => el.id));
+    const all = Array.from(article2.querySelectorAll("h1, h2, h3, h4, h5, h6"));
     for (const h of all) {
       if (h.id) continue;
       const base = slug(h.textContent);
       let id = base;
-      for (let i = 1; used.has(id); i++) id = base + '-' + i;
+      for (let i = 1; used.has(id); i++) id = base + "-" + i;
       used.add(id);
       h.id = id;
     }
-    root.replaceChildren(article);
-    // A single H1 is the document's title, which the window already shows: the outline starts below it.
-    const h1s = all.filter((h) => h.tagName === 'H1');
-    heads = h1s.length === 1 ? all.filter((h) => h !== h1s[0]) : all;
+    root.replaceChildren(article2);
+    const h1s = all.filter((h) => h.tagName === "H1");
+    S.heads = h1s.length === 1 ? all.filter((h) => h !== h1s[0]) : all;
     post({
-      type: 'outline',
-      items: heads.map((h) => ({ id: h.id, level: Number(h.tagName[1]), text: h.textContent.trim() }))
+      type: "outline",
+      items: S.heads.map((h) => ({ id: h.id, level: Number(h.tagName[1]), text: h.textContent.trim() }))
     });
   };
 
-  // ---------- Plain text ----------
-
-  const renderPlain = (lines) => {
-    const div = document.createElement('div');
-    div.className = 'plain';
-    div.innerHTML = lines.map((l, i) => `<div class="pl" data-line="${i}">${esc(l)}</div>`).join('');
+  // src/lines.js
+  var renderPlain = (lines) => {
+    const div = document.createElement("div");
+    div.className = "plain";
+    div.innerHTML = lines.map((l, i) => `<div class="pl" data-line="${i}">${esc(l)}</div>`).join("");
     root.replaceChildren(div);
   };
-
-  // ---------- Line views (code, logs, very large text) ----------
-
-  // Splits highlight.js output into per-line HTML, closing and reopening spans across line breaks.
-  const splitHighlighted = (html) => {
+  var splitHighlighted = (html) => {
     const out = [];
     const open = [];
-    let cur = '';
+    let cur = "";
     const re = /<span[^>]*>|<\/span>|[^<]+/g;
     let m;
-    while ((m = re.exec(html))) {
+    while (m = re.exec(html)) {
       const tok = m[0];
-      if (tok.startsWith('<span')) { open.push(tok); cur += tok; }
-      else if (tok === '</span>') { open.pop(); cur += tok; }
-      else {
-        const parts = tok.split('\n');
+      if (tok.startsWith("<span")) {
+        open.push(tok);
+        cur += tok;
+      } else if (tok === "</span>") {
+        open.pop();
+        cur += tok;
+      } else {
+        const parts = tok.split("\n");
         for (let i = 0; i < parts.length; i++) {
           if (i > 0) {
-            out.push(cur + '</span>'.repeat(open.length));
-            cur = open.join('');
+            out.push(cur + "</span>".repeat(open.length));
+            cur = open.join("");
           }
           cur += parts[i];
         }
@@ -138,16 +148,17 @@
     out.push(cur);
     return out;
   };
-
-  const TIME_RE = /^(\[?\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?|\[?\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\]?)/;
-  const LEVEL_RE = /\b(FATAL|CRITICAL|ERROR|ERR|WARNING|WARN|INFO|NOTICE|DEBUG|TRACE)\b/;
-  const levelClass = (lv) => (/^(FATAL|CRITICAL|ERROR|ERR)$/.test(lv) ? 'lv lv-error' : /^WARN/.test(lv) ? 'lv lv-warn' : 'lv');
-
-  const formatLog = (line) => {
+  var TIME_RE = /^(\[?\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?|\[?\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\]?)/;
+  var LEVEL_RE = /\b(FATAL|CRITICAL|ERROR|ERR|WARNING|WARN|INFO|NOTICE|DEBUG|TRACE)\b/;
+  var levelClass = (lv) => /^(FATAL|CRITICAL|ERROR|ERR)$/.test(lv) ? "lv lv-error" : /^WARN/.test(lv) ? "lv lv-warn" : "lv";
+  var formatLog = (line) => {
     let rest = line;
-    let html = '';
+    let html = "";
     const t = TIME_RE.exec(rest);
-    if (t) { html += `<span class="t">${esc(t[0])}</span>`; rest = rest.slice(t[0].length); }
+    if (t) {
+      html += `<span class="t">${esc(t[0])}</span>`;
+      rest = rest.slice(t[0].length);
+    }
     const lv = LEVEL_RE.exec(rest);
     if (lv && lv.index < 40) {
       html += esc(rest.slice(0, lv.index)) + `<span class="${levelClass(lv[1])}">${lv[1]}</span>` + esc(rest.slice(lv.index + lv[1].length));
@@ -156,63 +167,78 @@
     }
     return html;
   };
-
-  class LineView {
-    constructor(kind, rows, gutter) {
+  var logRows = (lines) => {
+    const rows = lines.map(formatLog);
+    if (rows.length > 1 && lines[lines.length - 1] === "") rows.pop();
+    return rows;
+  };
+  var extendLogRows = (rows, lines, from) => {
+    rows.length = Math.min(rows.length, from);
+    for (let i = rows.length; i < lines.length; i++) rows.push(formatLog(lines[i]));
+    if (rows.length > 1 && lines[lines.length - 1] === "") rows.pop();
+    return rows;
+  };
+  var LineView = class {
+    // `raw` are the source lines, for search and the column width; `rows` their HTML.
+    constructor(kind, rows, raw, gutter) {
       this.kind = kind;
       this.rows = rows;
+      this.raw = raw;
       this.gutter = gutter;
-      this.fresh = new Map(); // row index -> time it arrived, for the brief highlight on new log lines
-      this.el = document.createElement('div');
-      this.el.className = 'lines ' + kind;
-      this.body = document.createElement('div');
-      this.body.className = 'rows';
+      this.fresh = /* @__PURE__ */ new Map();
+      this.el = document.createElement("div");
+      this.el.className = "lines " + kind;
+      this.body = document.createElement("div");
+      this.body.className = "rows";
       this.el.appendChild(this.body);
       this.virtual = false;
       this.rowH = 0;
       this.drawn = [-1, -1];
+      this.longest = 0;
     }
-
-    gutterWidth() { return Math.max(44, String(this.rows.length).length * 8 + 22); }
-
+    gutterWidth() {
+      return Math.max(44, String(this.rows.length).length * 8 + 22);
+    }
+    // The longest source line, kept up to date as lines from `from` on change (they only grow in a log).
+    measure(from) {
+      if (from === 0) this.longest = 0;
+      for (let i = from; i < this.raw.length; i++) if (this.raw[i].length > this.longest) this.longest = this.raw[i].length;
+    }
     rowHTML(i) {
-      const g = this.gutter ? `<span class="g" style="width:${this.gw}px">${i + 1}</span>` : '';
+      const g = this.gutter ? `<span class="g" style="width:${this.gw}px">${i + 1}</span>` : "";
       const t = this.fresh.get(i);
-      let cls = 'ln';
-      let style = '';
-      if (t !== undefined) {
+      let cls = "ln";
+      let style = "";
+      if (t !== void 0) {
         const age = performance.now() - t;
-        if (age < 2400) { cls += ' fresh'; style = ` style="animation-delay:-${Math.round(age)}ms"`; }
-        else this.fresh.delete(i);
+        if (age < 2400) {
+          cls += " fresh";
+          style = ` style="animation-delay:-${Math.round(age)}ms"`;
+        } else this.fresh.delete(i);
       }
-      return `<div class="${cls}" data-line="${i}"${style}>${g}<span class="c">${this.rows[i] || ' '}</span></div>`;
+      return `<div class="${cls}" data-line="${i}"${style}>${g}<span class="c">${this.rows[i] || " "}</span></div>`;
     }
-
     mount() {
       root.replaceChildren(this.el);
+      this.measure(0);
       this.gw = this.gutterWidth();
       this.virtual = this.rows.length > VIRTUAL_MIN_LINES;
-      this.el.classList.toggle('virtual', this.virtual);
+      this.el.classList.toggle("virtual", this.virtual);
       if (!this.virtual) {
-        this.body.innerHTML = this.rows.map((_, i) => this.rowHTML(i)).join('');
+        this.body.innerHTML = this.rows.map((_, i) => this.rowHTML(i)).join("");
         return;
       }
       this.body.innerHTML = this.rowHTML(0);
       this.rowH = this.body.firstElementChild.getBoundingClientRect().height || 20;
       this.layout();
     }
-
     layout() {
       const pad = parseFloat(getComputedStyle(this.el).paddingTop) + parseFloat(getComputedStyle(this.el).paddingBottom);
-      this.el.style.height = (this.rows.length * this.rowH + pad) + 'px';
-      // Rows are only measured while drawn, so the width comes from the longest line instead.
-      let longest = 0;
-      for (const r of this.raw || []) if (r.length > longest) longest = r.length;
-      this.el.style.minWidth = longest ? `calc(${longest}ch + ${this.gutter ? this.gw : 0}px + 60px)` : '';
+      this.el.style.height = this.rows.length * this.rowH + pad + "px";
+      this.el.style.minWidth = this.longest ? `calc(${this.longest}ch + ${this.gutter ? this.gw : 0}px + 60px)` : "";
       this.drawn = [-1, -1];
       this.draw();
     }
-
     draw() {
       if (!this.virtual) return;
       const top = this.el.getBoundingClientRect().top + window.scrollY + parseFloat(getComputedStyle(this.el).paddingTop);
@@ -220,29 +246,30 @@
       const last = Math.min(this.rows.length, Math.ceil((window.scrollY + window.innerHeight - top) / this.rowH) + 40);
       if (first === this.drawn[0] && last === this.drawn[1]) return;
       this.drawn = [first, last];
-      let html = '';
+      let html = "";
       for (let i = first; i < last; i++) html += this.rowHTML(i);
-      this.body.style.top = (parseFloat(getComputedStyle(this.el).paddingTop) + first * this.rowH) + 'px';
+      this.body.style.top = parseFloat(getComputedStyle(this.el).paddingTop) + first * this.rowH + "px";
       this.body.innerHTML = html;
     }
-
     // Rows from `from` on changed or were added.
     update(from) {
       const now = performance.now();
+      for (let i = from; i < this.rows.length; i++) this.fresh.set(i, now);
       if (!this.virtual && this.rows.length > VIRTUAL_MIN_LINES) {
-        for (let i = from; i < this.rows.length; i++) this.fresh.set(i, now);
         this.mount();
         return;
       }
-      for (let i = from; i < this.rows.length; i++) this.fresh.set(i, now);
-      if (this.virtual) { this.layout(); return; }
+      this.measure(from);
+      if (this.virtual) {
+        this.layout();
+        return;
+      }
       this.gw = this.gutterWidth();
       while (this.body.children.length > from) this.body.lastElementChild.remove();
-      let html = '';
+      let html = "";
       for (let i = from; i < this.rows.length; i++) html += this.rowHTML(i);
-      this.body.insertAdjacentHTML('beforeend', html);
+      this.body.insertAdjacentHTML("beforeend", html);
     }
-
     firstVisible() {
       if (this.virtual) {
         const top = this.el.getBoundingClientRect().top + parseFloat(getComputedStyle(this.el).paddingTop);
@@ -256,7 +283,6 @@
       }
       return null;
     }
-
     scrollToLine(line, delta) {
       if (this.virtual) {
         const top = this.el.getBoundingClientRect().top + window.scrollY + parseFloat(getComputedStyle(this.el).paddingTop);
@@ -267,372 +293,171 @@
       const el = this.body.children[Math.min(line, this.body.children.length - 1)];
       if (el) window.scrollBy(0, el.getBoundingClientRect().top - delta);
     }
-  }
-
-  // ---------- State ----------
-
-  const S = {
-    kind: null,
-    text: '',
-    view: null, // LineView for code, log and large text
-    following: false,
-    lastHeading: null
   };
 
-  const splitLines = (text) => text.replace(/\r\n?/g, '\n').split('\n');
-
-  // Where the reader is, in source lines, so a re-render can put them back.
-  const captureAnchor = () => {
-    if (S.view) return S.view.firstVisible();
-    const els = root.querySelectorAll('[data-line]');
-    let best = null;
-    for (const el of els) {
-      const r = el.getBoundingClientRect();
-      if (r.bottom <= 0 || r.height === 0) continue;
-      if (r.top > 0) { if (!best) best = { line: Number(el.dataset.line), delta: r.top }; break; }
-      best = { line: Number(el.dataset.line), delta: r.top }; // innermost block that starts above the top edge
-    }
-    return best;
-  };
-
-  const restoreAnchor = (a) => {
-    if (!a) return;
-    if (S.view) { S.view.scrollToLine(a.line, a.delta); return; }
-    let target = null;
-    for (const el of root.querySelectorAll('[data-line]')) {
-      const n = Number(el.dataset.line);
-      if (n <= a.line) target = el; else break;
-    }
-    if (target) window.scrollBy(0, target.getBoundingClientRect().top - a.delta);
-  };
-
-  const atBottom = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 8;
-  const scrollToBottom = () => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    if (S.view) S.view.draw();
-  };
-  const setFollowing = (on) => {
-    S.following = on;
-    followBtn.hidden = S.kind !== 'log';
-    followBtn.classList.toggle('on', on);
-    followBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  };
-
-  const logRows = (lines) => {
-    const rows = lines.map(formatLog);
-    if (rows.length > 1 && lines[lines.length - 1] === '') rows.pop(); // trailing newline
-    return rows;
-  };
-
-  const render = (p) => {
-    // `restore` is the reading position saved with the last session.
-    const anchor = p.preserve ? captureAnchor() : (p.restore || null);
-    clearFlash();
-    matches = [];
-    S.kind = p.kind;
-    S.text = p.text;
-    S.view = null;
-    S.lastHeading = null;
-    heads = [];
-    if (p.accent) setAccent(p.accent);
-    if (p.style) setStyle(p.style);
-    setBase(p.base);
-    document.body.classList.toggle('stale', !!p.stale);
-
-    if (p.kind === 'markdown') {
-      renderMarkdown(p.text);
-    } else {
-      const lines = splitLines(p.text);
-      S.lines = lines;
-      if (p.kind === 'text' && p.text.length <= HIGHLIGHT_MAX) {
-        renderPlain(lines);
-      } else if (p.kind === 'log') {
-        S.view = new LineView('log', logRows(lines), false);
-      } else {
-        const rows = p.lang && p.text.length <= HIGHLIGHT_MAX
-          ? splitHighlighted(highlight(lines.join('\n'), p.lang))
-          : lines.map(esc);
-        if (rows.length > 1 && lines[lines.length - 1] === '') rows.pop();
-        S.view = new LineView('code', rows, true);
-      }
-      if (S.view) { S.view.raw = lines; S.view.mount(); }
-      post({ type: 'outline', items: [] });
-    }
-
-    // After a change on disk, Settings can move the reader to the change or to the end instead.
-    const jump = p.jump !== undefined && p.jump !== null ? { line: p.jump, delta: window.innerHeight * 0.3 } : null;
-    if (p.kind === 'log') {
-      if (!p.preserve || S.following || p.toEnd) { setFollowing(true); scrollToBottom(); }
-      else { setFollowing(false); restoreAnchor(jump || anchor); }
-    } else {
-      setFollowing(false);
-      if (p.toEnd) scrollToBottom();
-      else if (jump) restoreAnchor(jump);
-      else if (anchor) restoreAnchor(anchor);
-      else if (p.fragment) scrollToHeading(p.fragment);
-      else window.scrollTo(0, 0);
-    }
-    trackHeading();
-    if (p.reveal) reveal(p.reveal);
-  };
-
-  // New bytes at the end of a log (tail -f).
-  const append = (text) => {
-    if (S.kind !== 'log' || !S.view) return;
-    const parts = text.replace(/\r\n?/g, '\n').split('\n');
-    const lines = S.lines;
-    const from = Math.max(0, lines.length - 1);
-    lines[lines.length - 1] += parts[0];
-    for (let i = 1; i < parts.length; i++) lines.push(parts[i]);
-    S.text += text;
-    const rows = logRows(lines);
-    S.view.rows = rows;
-    S.view.raw = lines;
-    S.view.update(Math.min(from, rows.length));
-    if (S.following) scrollToBottom();
-  };
-
-  let baseEl = null;
-  const setBase = (href) => {
+  // src/style.js
+  var baseEl = null;
+  var setBase = (href) => {
     if (!href) return;
-    if (!baseEl) { baseEl = document.createElement('base'); document.head.prepend(baseEl); }
+    if (!baseEl) {
+      baseEl = document.createElement("base");
+      document.head.prepend(baseEl);
+    }
     baseEl.href = href;
   };
-
-  const hexToRGB = (hex) => {
-    const h = String(hex).replace('#', '');
-    const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6);
+  var hexToRGB = (hex) => {
+    const h = String(hex).replace("#", "");
+    const f = h.length === 3 ? h.split("").map((x) => x + x).join("") : h.slice(0, 6);
     const n = parseInt(f, 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',');
+    return [n >> 16 & 255, n >> 8 & 255, n & 255].join(",");
   };
-  const setAccent = (hex) => {
+  var setAccent = (hex) => {
     const s = document.documentElement.style;
     const rgb = hexToRGB(hex);
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    s.setProperty('--accent', hex);
-    s.setProperty('--accent-soft', `rgba(${rgb},${dark ? 0.26 : 0.16})`);
-    s.setProperty('--accent-select', `rgba(${rgb},${dark ? 0.4 : 0.28})`);
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    s.setProperty("--accent", hex);
+    s.setProperty("--accent-soft", `rgba(${rgb},${dark ? 0.26 : 0.16})`);
+    s.setProperty("--accent-select", `rgba(${rgb},${dark ? 0.4 : 0.28})`);
     S.accent = hex;
   };
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.accent) setAccent(S.accent); });
-
-  // Body text and window settings: font family, size, column width, page opacity.
-  const SERIF = 'ui-serif, "New York", "Songti SC", Georgia, serif';
-  const setStyle = (st) => {
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (S.accent) setAccent(S.accent);
+  });
+  var SERIF = 'ui-serif, "New York", "Songti SC", Georgia, serif';
+  var setStyle = (st) => {
     const s = document.documentElement.style;
-    s.setProperty('--body-font', st.font === 'serif' ? SERIF : 'var(--sans)');
-    if (st.size) s.setProperty('--body-size', st.size + 'px');
-    if (st.width) s.setProperty('--measure', st.width + 'px');
-    s.setProperty('--page-alpha', String(st.opacity === undefined ? 1 : st.opacity));
+    s.setProperty("--body-font", st.font === "serif" ? SERIF : "var(--sans)");
+    if (st.size) s.setProperty("--body-size", st.size + "px");
+    if (st.width) s.setProperty("--measure", st.width + "px");
+    s.setProperty("--page-alpha", String(st.opacity === void 0 ? 1 : st.opacity));
     if (S.view && S.view.virtual) S.view.draw();
   };
 
-  // ---------- Outline tracking ----------
-
-  // The current heading is the first one visible in the reading area; above all of them, the last one passed.
-  const currentHeading = () => {
+  // src/outline.js
+  var currentHeading = () => {
     let passed = null;
-    for (const h of heads) {
+    for (const h of S.heads) {
       const r = h.getBoundingClientRect();
       if (r.top >= 0 && r.top < window.innerHeight) return h.id;
       if (r.top < 0) passed = h.id;
     }
-    return passed || (heads[0] ? heads[0].id : null);
+    return passed || (S.heads[0] ? S.heads[0].id : null);
   };
-  // Settle timer while an outline click glides to its heading: the outline keeps the target selected
-  // instead of stepping through every heading passed on the way.
-  let gliding = null;
-  const trackHeading = () => {
-    if (!heads.length || gliding) return;
+  var gliding = null;
+  var trackHeading = () => {
+    if (!S.heads.length || gliding) return;
     const id = currentHeading();
-    if (id !== S.lastHeading) { S.lastHeading = id; post({ type: 'heading', id }); }
+    if (id !== S.lastHeading) {
+      S.lastHeading = id;
+      post({ type: "heading", id });
+    }
   };
-
-  // `id` is an element id, or ":h<n>" for the n-th heading in the document (from ⌘P).
-  const scrollToHeading = (id, smooth) => {
+  var endGlide = () => {
+    gliding = null;
+    trackHeading();
+  };
+  var keepGliding = () => {
+    if (gliding) {
+      clearTimeout(gliding);
+      gliding = setTimeout(endGlide, 150);
+    }
+  };
+  var scrollToHeading = (id, smooth) => {
     const nth = /^:h(\d+)$/.exec(id);
-    const el = nth
-      ? root.querySelectorAll('h1, h2, h3, h4, h5, h6')[Number(nth[1])]
-      : document.getElementById(id) || document.getElementsByName(id)[0];
+    const el = nth ? root.querySelectorAll("h1, h2, h3, h4, h5, h6")[Number(nth[1])] : document.getElementById(id) || document.getElementsByName(id)[0];
     if (!el) return;
     const top = el.getBoundingClientRect().top + window.scrollY - 16;
-    if (!smooth) { window.scrollTo({ top, behavior: 'auto' }); return; }
+    if (!smooth) {
+      window.scrollTo({ top, behavior: "auto" });
+      return;
+    }
     clearTimeout(gliding);
-    gliding = setTimeout(endGlide, 150); // ends here too when there is nothing to scroll
-    window.scrollTo({ top, behavior: 'smooth' });
+    gliding = setTimeout(endGlide, 150);
+    window.scrollTo({ top, behavior: "smooth" });
   };
-  const endGlide = () => { gliding = null; trackHeading(); };
-
-  // The reading position goes back to the app after scrolling settles, for session restore.
-  let anchorTimer = null;
-  const reportAnchor = () => {
+  var captureAnchor = () => {
+    if (S.view) return S.view.firstVisible();
+    const els = root.querySelectorAll("[data-line]");
+    let best = null;
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= 0 || r.height === 0) continue;
+      if (r.top > 0) {
+        if (!best) best = { line: Number(el.dataset.line), delta: r.top };
+        break;
+      }
+      best = { line: Number(el.dataset.line), delta: r.top };
+    }
+    return best;
+  };
+  var restoreAnchor = (a) => {
+    if (!a) return;
+    if (S.view) {
+      S.view.scrollToLine(a.line, a.delta);
+      return;
+    }
+    let target = null;
+    for (const el of root.querySelectorAll("[data-line]")) {
+      const n = Number(el.dataset.line);
+      if (n <= a.line) target = el;
+      else break;
+    }
+    if (target) window.scrollBy(0, target.getBoundingClientRect().top - a.delta);
+  };
+  var anchorTimer = null;
+  var reportAnchor = () => {
     clearTimeout(anchorTimer);
     anchorTimer = setTimeout(() => {
       const a = captureAnchor();
-      if (a) post({ type: 'anchor', line: a.line, delta: a.delta });
+      if (a) post({ type: "anchor", line: a.line, delta: a.delta });
     }, 250);
   };
 
-  let ticking = false;
-  window.addEventListener('scroll', () => {
-    reportAnchor(); // not in the frame callback: frames are throttled while the window is covered
-    if (gliding) { clearTimeout(gliding); gliding = setTimeout(endGlide, 150); }
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      ticking = false;
-      if (S.view) S.view.draw();
-      trackHeading();
-      if (S.kind === 'log') {
-        const bottom = atBottom();
-        if (bottom !== S.following) setFollowing(bottom);
-      }
-    });
-  }, { passive: true });
-  window.addEventListener('resize', () => { if (S.view && S.view.virtual) S.view.draw(); });
-
-  followBtn.addEventListener('click', () => { setFollowing(true); scrollToBottom(); });
-
-  // ---------- Links, copy buttons, context menu ----------
-
-  document.addEventListener('click', (e) => {
-    const copy = e.target.closest('.cb-copy');
-    if (copy) {
-      e.preventDefault();
-      const pre = copy.closest('.codeblock').querySelector('pre');
-      post({ type: 'copy', text: pre.textContent });
-      return;
-    }
-    const a = e.target.closest('a[href]');
-    if (!a) return;
-    e.preventDefault();
-    const raw = a.getAttribute('href');
-    if (raw.startsWith('#')) {
-      scrollToHeading(decodeURIComponent(raw.slice(1)));
-      return;
-    }
-    post({ type: 'link', href: a.href, newWindow: e.metaKey });
-  }, true);
-
-  document.addEventListener('contextmenu', (e) => {
-    const a = e.target.closest('a[href]');
-    const sel = window.getSelection();
-    post({
-      type: 'context',
-      href: a ? a.href : null,
-      rawHref: a ? a.getAttribute('href') : null,
-      text: sel ? sel.toString() : ''
-    });
-  }, true);
-
-  // ---------- Keyboard: j/k scroll, [ ] between headings, gg / G top and bottom ----------
-
-  let lastG = 0;
-  document.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-    const t = e.target;
-    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    const line = 56;
-    switch (e.key) {
-      case 'j': window.scrollBy(0, line); break;
-      case 'k': window.scrollBy(0, -line); break;
-      case 'G': scrollToBottom(); break;
-      case 'g': {
-        const now = Date.now();
-        if (now - lastG < 500) { window.scrollTo(0, 0); lastG = 0; } else lastG = now;
-        break;
-      }
-      case ']': {
-        const next = heads.find((h) => h.getBoundingClientRect().top > 20);
-        if (next) scrollToHeading(next.id);
-        break;
-      }
-      case '[': {
-        const prev = heads.filter((h) => h.getBoundingClientRect().top < -2).pop();
-        if (prev) scrollToHeading(prev.id);
-        break;
-      }
-      default: return;
-    }
-    e.preventDefault();
-  });
-
-  // ---------- Copy as Markdown ----------
-
-  const blockOf = (node) => {
-    const el = node.nodeType === 1 ? node : node.parentElement;
-    return el ? el.closest('[data-line]') : null;
+  // src/follow.js
+  var atBottom = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 8;
+  var scrollToBottom = () => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    if (S.view) S.view.draw();
+  };
+  var setFollowing = (on) => {
+    S.following = on;
+    followBtn.hidden = S.kind !== "log";
+    followBtn.classList.toggle("on", on);
+    followBtn.setAttribute("aria-pressed", on ? "true" : "false");
   };
 
-  const selectionMarkdown = () => {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return '';
-    if (S.kind !== 'markdown') return sel.toString();
-    const r = sel.getRangeAt(0);
-    const a = blockOf(r.startContainer);
-    const b = blockOf(r.endContainer);
-    if (!a || !b) return sel.toString();
-    // Inside one block, keep exactly what was selected; across blocks, take the source of every block touched.
-    if (a === b && sel.toString().trim() !== a.textContent.trim()) return sel.toString();
-    const from = Number(a.dataset.line);
-    const to = Math.max(Number(a.dataset.lineEnd), Number(b.dataset.lineEnd));
-    return splitLines(S.text).slice(from, to).join('\n').replace(/\n+$/, '');
-  };
-
-  // ---------- Selection ----------
-
-  // The native selection is transparent (style.css); this highlight paints the same range on the text only.
-  if (window.CSS && CSS.highlights && window.Highlight) {
-    const painted = new Highlight();
-    CSS.highlights.set('folio-selection', painted);
-    document.addEventListener('selectionchange', () => {
-      painted.clear();
-      const sel = window.getSelection();
-      for (let i = 0; i < sel.rangeCount; i++) {
-        const r = sel.getRangeAt(i);
-        if (!r.collapsed) painted.add(r.cloneRange());
-      }
-    });
-  }
-
-  // ---------- Search and the hit highlight ----------
-
-  // Main board timing in ms: wait for the scroll, band sweep, underline draw (after the band), hold, fade.
-  const FLASH = { wait: 340, band: 320, line: 380, hold: 1000, fade: 450 };
-  const MAX_ITEMS = 300;
-  const MAX_COUNT = 1000;
-  let matches = []; // {start, end} as {node, offset} in rendered text, or {line, offset} in a line view
-  const BLOCKS = 'p, li, pre, tr, blockquote, h1, h2, h3, h4, h5, h6, .ln, .pl, dd, dt, td, th';
-  let matchLen = 0;
-
-  const skipText = (node) => {
+  // src/search.js
+  var FLASH = { wait: 340, band: 320, line: 380, hold: 1e3, fade: 450 };
+  var MAX_ITEMS = 300;
+  var MAX_COUNT = 1e3;
+  var matches = [];
+  var BLOCKS = "p, li, pre, tr, blockquote, h1, h2, h3, h4, h5, h6, .ln, .pl, dd, dt, td, th";
+  var matchLen = 0;
+  var skipText = (node) => {
     const el = node.parentElement;
-    return !el || !!el.closest('.cb-tools, .katex-mathml, .ln .g, script, style, #flash');
+    return !el || !!el.closest(".cb-tools, .katex-mathml, .ln .g, .doc-date, script, style, #flash");
   };
-
-  const sectionOf = (node) => {
-    let title = '';
-    for (const h of root.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+  var sectionOf = (node) => {
+    let title = "";
+    for (const h of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
       if (h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) title = h.textContent.trim();
       else break;
     }
     return title;
   };
-
-  const clean = (s) => s.replace(/\s+/g, ' ');
-  const snippet = (text, i, len) => {
+  var clean = (s) => s.replace(/\s+/g, " ");
+  var snippet = (text, i, len) => {
     const s = Math.max(0, i - 14);
     const end = i + len;
     return {
-      before: (s > 0 ? '…' : '') + clean(text.slice(s, i)).trimStart(),
+      before: (s > 0 ? "\u2026" : "") + clean(text.slice(s, i)).trimStart(),
       match: text.slice(i, end),
-      after: clean(text.slice(end, end + 40)) + (end + 40 < text.length ? '…' : '')
+      after: clean(text.slice(end, end + 40)) + (end + 40 < text.length ? "\u2026" : "")
     };
   };
-
-  const search = (q) => {
+  var search = (q) => {
     matches = [];
-    const needle = (q || '').toLowerCase();
+    const needle = (q || "").toLowerCase();
     matchLen = needle.length;
     if (!needle) return { count: 0, items: [] };
     const items = [];
@@ -642,18 +467,16 @@
         const low = raw[line].toLowerCase();
         for (let i = low.indexOf(needle); i !== -1 && matches.length < MAX_COUNT; i = low.indexOf(needle, i + needle.length)) {
           matches.push({ line, offset: i });
-          if (items.length < MAX_ITEMS) items.push({ section: '第 ' + (line + 1) + ' 行', ...snippet(raw[line], i, needle.length) });
+          if (items.length < MAX_ITEMS) items.push({ section: "\u7B2C " + (line + 1) + " \u884C", ...snippet(raw[line], i, needle.length) });
         }
       }
       return { count: matches.length, items };
     }
-    // Matched per block across inline elements, so "a `folio` script" is one run of text. Line breaks
-    // inside a paragraph match a space.
-    const scan = (run) => {
-      const low = run.text.toLowerCase().replace(/\n/g, ' ');
+    const scan = (run2) => {
+      const low = run2.text.toLowerCase().replace(/\n/g, " ");
       for (let i = low.indexOf(needle); i !== -1 && matches.length < MAX_COUNT; i = low.indexOf(needle, i + needle.length)) {
-        matches.push({ start: positionIn(run, i), end: positionIn(run, i + needle.length) });
-        if (items.length < MAX_ITEMS) items.push({ section: sectionOf(run.parts[0].node), ...snippet(run.text, i, needle.length) });
+        matches.push({ start: positionIn(run2, i), end: positionIn(run2, i + needle.length) });
+        if (items.length < MAX_ITEMS) items.push({ section: sectionOf(run2.parts[0].node), ...snippet(run2.text, i, needle.length) });
       }
     };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -664,7 +487,7 @@
       const block = node.parentElement.closest(BLOCKS) || root;
       if (!run || run.block !== block) {
         if (run) scan(run);
-        run = { block, parts: [], text: '' };
+        run = { block, parts: [], text: "" };
       }
       run.parts.push({ node, start: run.text.length });
       run.text += node.nodeValue;
@@ -672,46 +495,45 @@
     if (run && matches.length < MAX_COUNT) scan(run);
     return { count: matches.length, items };
   };
-
-  // The text node and offset at character `i` of a run.
-  const positionIn = (run, i) => {
+  var positionIn = (run, i) => {
     let k = run.parts.length - 1;
     while (k > 0 && run.parts[k].start > i) k--;
     return { node: run.parts[k].node, offset: i - run.parts[k].start };
   };
-
-  // A Range over `len` characters starting at `offset` within el's text, crossing span boundaries.
-  const rangeIn = (el, offset, len) => {
+  var rangeIn = (el, offset, len) => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     let pos = 0;
     let started = false;
     let node;
-    while ((node = walker.nextNode())) {
+    while (node = walker.nextNode()) {
       if (skipText(node)) continue;
       const n = node.nodeValue.length;
-      if (!started && offset < pos + n) { range.setStart(node, offset - pos); started = true; }
-      if (started && offset + len <= pos + n) { range.setEnd(node, offset + len - pos); return range; }
+      if (!started && offset < pos + n) {
+        range.setStart(node, offset - pos);
+        started = true;
+      }
+      if (started && offset + len <= pos + n) {
+        range.setEnd(node, offset + len - pos);
+        return range;
+      }
       pos += n;
     }
     return null;
   };
-
-  const visibleText = (el) => {
+  var visibleText = (el) => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    let out = '';
+    let out = "";
     let node;
-    while ((node = walker.nextNode())) if (!skipText(node)) out += node.nodeValue;
+    while (node = walker.nextNode()) if (!skipText(node)) out += node.nodeValue;
     return out;
   };
-
-  const rowElement = (line) => {
+  var rowElement = (line) => {
     if (S.view && S.view.virtual) S.view.draw();
     const row = root.querySelector(`.ln[data-line="${line}"] .c`);
     return row;
   };
-
-  const rangeForMatch = (m) => {
+  var rangeForMatch = (m) => {
     if (m.start) {
       if (!m.start.node.isConnected || !m.end.node.isConnected) return null;
       const r = document.createRange();
@@ -722,23 +544,23 @@
     const row = rowElement(m.line);
     return row ? rangeIn(row, m.offset, matchLen) : null;
   };
-
-  let flashTimers = [];
-  const clearFlash = () => {
+  var flashTimers = [];
+  var clearFlash = () => {
     flashTimers.forEach(clearTimeout);
     flashTimers = [];
-    const old = document.getElementById('flash');
+    const old = document.getElementById("flash");
     if (old) old.remove();
   };
-
-  const wave = (w) => {
-    let d = 'M0 2.5';
-    for (let x = 0, up = true; x < w; x += 3, up = !up) d += ' q1.5 ' + (up ? '-2.2' : '2.2') + ' 3 0';
+  var clearSearch = () => {
+    matches = [];
+    clearFlash();
+  };
+  var wave = (w) => {
+    let d = "M0 2.5";
+    for (let x = 0, up = true; x < w; x += 3, up = !up) d += " q1.5 " + (up ? "-2.2" : "2.2") + " 3 0";
     return d;
   };
-
-  // Accent band sweeping across the line(s) of the hit, then a wavy underline drawn under the keyword.
-  const flashRange = (range, scroll) => {
+  var flashRange = (range, scroll) => {
     clearFlash();
     const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
     if (!rects.length) return;
@@ -748,7 +570,6 @@
     const lineRects = Array.from(blockRange.getClientRects()).filter((r) => r.width > 0);
     const sx = window.scrollX;
     const sy = window.scrollY;
-    // One band per visual line the hit sits on, spanning that line's text.
     const rows = rects.map((mr) => {
       const mid = mr.top + mr.height / 2;
       const same = lineRects.filter((r) => r.top <= mid && r.bottom >= mid);
@@ -760,79 +581,73 @@
     const by = Math.min(...rows.map((r) => r.y));
     const bw = Math.max(...rows.map((r) => r.x + r.w)) - bx;
     const bh = Math.max(...rows.map((r) => r.y + r.h)) - by;
-
-    const el = document.createElement('div');
-    el.id = 'flash';
+    const el = document.createElement("div");
+    el.id = "flash";
     el.style.cssText = `left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px`;
-    const band = document.createElement('div');
-    band.className = 'band';
+    const band = document.createElement("div");
+    band.className = "band";
     for (const r of rows) {
-      const f = document.createElement('div');
-      f.className = 'fill';
+      const f = document.createElement("div");
+      f.className = "fill";
       f.style.cssText = `left:${r.x - bx}px;top:${r.y - by}px;width:${r.w}px;height:${r.h}px`;
       band.appendChild(f);
     }
     el.appendChild(band);
     for (const r of rects) {
       const w = Math.max(6, Math.round(r.width));
-      const line = document.createElement('div');
-      line.className = 'wave';
+      const line = document.createElement("div");
+      line.className = "wave";
       line.style.cssText = `left:${r.left + sx - bx}px;top:${r.bottom + sy - by}px;width:${w}px`;
       line.innerHTML = `<svg width="${w}" height="5" viewBox="0 0 ${w} 5" fill="none"><path d="${wave(w)}" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       el.appendChild(line);
     }
     document.body.appendChild(el);
-    el.style.setProperty('--band', FLASH.band + 'ms');
-    el.style.setProperty('--line', FLASH.line + 'ms');
-    el.style.setProperty('--fade', FLASH.fade + 'ms');
-
+    el.style.setProperty("--band", FLASH.band + "ms");
+    el.style.setProperty("--line", FLASH.line + "ms");
+    el.style.setProperty("--fade", FLASH.fade + "ms");
     if (scroll) {
       const top = by - window.innerHeight * 0.35;
       const visible = by > sy + 60 && by + bh < sy + window.innerHeight - 60;
-      if (!visible) window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      if (!visible) window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     }
     const shown = FLASH.wait + FLASH.band + FLASH.line + FLASH.hold;
     flashTimers = [
-      setTimeout(() => el.classList.add('on'), FLASH.wait),
-      setTimeout(() => el.classList.add('out'), shown),
+      setTimeout(() => el.classList.add("on"), FLASH.wait),
+      setTimeout(() => el.classList.add("out"), shown),
       setTimeout(clearFlash, shown + FLASH.fade + 50)
     ];
   };
-
-  const pick = (i) => {
+  var pick = (i) => {
     const m = matches[i];
     if (!m) return;
-    if (m.line !== undefined) {
+    if (m.line !== void 0) {
       S.view.scrollToLine(m.line, window.innerHeight * 0.35);
-      if (S.kind === 'log') setFollowing(atBottom());
+      if (S.kind === "log") setFollowing(atBottom());
     }
     const r = rangeForMatch(m);
-    if (r) flashRange(r, m.line === undefined);
+    if (r) flashRange(r, m.line === void 0);
   };
-
-  // Marks the first occurrence of `query` on source line `line` (folder search picks).
-  const reveal = ({ line, query }) => {
-    const needle = (query || '').toLowerCase();
+  var reveal = ({ line, query }) => {
+    const needle = (query || "").toLowerCase();
     if (!needle) return;
     matchLen = needle.length;
-    if (S.view || S.kind === 'text') {
+    if (S.view || S.kind === "text") {
       const raw = S.view ? S.view.raw : S.lines;
-      const i = (raw[line] || '').toLowerCase().indexOf(needle);
+      const i2 = (raw[line] || "").toLowerCase().indexOf(needle);
       if (S.view) {
         S.view.scrollToLine(line, window.innerHeight * 0.35);
         const row = rowElement(line);
-        const r = row && i >= 0 ? rangeIn(row, i, needle.length) : null;
-        if (r) flashRange(r, false);
+        const r3 = row && i2 >= 0 ? rangeIn(row, i2, needle.length) : null;
+        if (r3) flashRange(r3, false);
         return;
       }
       const el = root.querySelector(`.pl[data-line="${line}"]`);
-      const r = el && i >= 0 ? rangeIn(el, i, needle.length) : null;
-      if (r) flashRange(r, true);
+      const r2 = el && i2 >= 0 ? rangeIn(el, i2, needle.length) : null;
+      if (r2) flashRange(r2, true);
       return;
     }
-    // Markdown: the innermost block whose source range holds the line, then the hit inside it.
     let block = null;
-    for (const el of root.querySelectorAll('[data-line]')) {
+    for (const el of root.querySelectorAll("[data-line]")) {
       const a = Number(el.dataset.line);
       const b = Number(el.dataset.lineEnd || a + 1);
       if (a <= line && line < b) block = el;
@@ -843,24 +658,720 @@
     const i = text.indexOf(needle);
     const r = i >= 0 ? rangeIn(scope, i, needle.length) : null;
     if (r) flashRange(r, true);
-    else if (block) block.scrollIntoView({ block: 'center' });
+    else if (block) block.scrollIntoView({ block: "center" });
   };
 
+  // src/anchor.js
+  var CONTEXT = 32;
+  var describe = (text, start, end) => ({
+    quote: text.slice(start, end),
+    prefix: text.slice(Math.max(0, start - CONTEXT), start),
+    suffix: text.slice(end, end + CONTEXT)
+  });
+  var trim = (text, start, end) => {
+    while (start < end && /\s/.test(text[start])) start++;
+    while (end > start && /\s/.test(text[end - 1])) end--;
+    return { start, end };
+  };
+  var sameEnding = (a, b) => {
+    let n = 0;
+    while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
+    return n;
+  };
+  var sameStart = (a, b) => {
+    let n = 0;
+    while (n < a.length && n < b.length && a[n] === b[n]) n++;
+    return n;
+  };
+  var locate = (text, a, hint = 0) => {
+    if (!a.quote) return null;
+    let best = null;
+    for (let i = text.indexOf(a.quote); i !== -1; i = text.indexOf(a.quote, i + 1)) {
+      const end = i + a.quote.length;
+      const context = sameEnding(text.slice(Math.max(0, i - CONTEXT), i), a.prefix || "") + sameStart(text.slice(end, end + CONTEXT), a.suffix || "");
+      const distance = Math.abs(i - hint);
+      if (!best || context > best.context || context === best.context && distance < best.distance) {
+        best = { start: i, end, context, distance };
+      }
+    }
+    return best && { start: best.start, end: best.end };
+  };
+
+  // src/annotations.js
+  var COLORS = ["yellow", "green", "blue", "pink"];
+  var LABEL = { yellow: "\u9EC4\u8272\u9AD8\u4EAE", green: "\u7EFF\u8272\u9AD8\u4EAE", blue: "\u84DD\u8272\u9AD8\u4EAE", pink: "\u7C89\u8272\u9AD8\u4EAE" };
+  var SKIP = ".cb-tools, .katex-mathml, .ln .g, .doc-date, script, style, #flash, #ann-bar, #ann-layer";
+  var list = [];
+  var numbers = false;
+  var placed = /* @__PURE__ */ new Map();
+  var supported = () => !!(window.CSS && CSS.highlights && window.Highlight);
+  var annotatable = () => S.kind === "markdown" || S.kind === "text" && !S.view;
+  var indexText = () => {
+    const nodes = [];
+    const at = /* @__PURE__ */ new Map();
+    let text = "";
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => !n.parentElement || n.parentElement.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      nodes.push({ node: n, start: text.length });
+      at.set(n, text.length);
+      text += n.data;
+    }
+    return { text, nodes, at };
+  };
+  var offsetOf = (index, container, offset) => {
+    if (container.nodeType === 3 && index.at.has(container)) return index.at.get(container) + offset;
+    const point = document.createRange();
+    point.setStart(container, offset);
+    for (const e of index.nodes) if (point.comparePoint(e.node, 0) >= 0) return e.start;
+    return index.text.length;
+  };
+  var pointAt = (index, pos, isEnd) => {
+    const ns = index.nodes;
+    let lo = 0;
+    let hi = ns.length - 1;
+    while (lo < hi) {
+      const mid = lo + hi + 1 >> 1;
+      if (ns[mid].start < pos || !isEnd && ns[mid].start === pos) lo = mid;
+      else hi = mid - 1;
+    }
+    const e = ns[lo];
+    return { node: e.node, offset: Math.min(Math.max(pos - e.start, 0), e.node.data.length) };
+  };
+  var hintFor = (index, blocks, line) => {
+    let el = null;
+    for (const b of blocks) {
+      if (Number(b.dataset.line) <= line) el = b;
+      else break;
+    }
+    if (!el) return 0;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (index.at.has(n)) return index.at.get(n);
+    return 0;
+  };
+  var blockOf = (node) => {
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    return el ? el.closest("[data-line]") : null;
+  };
+  var setAnnotations = (p) => {
+    list = p.items || [];
+    numbers = !!p.numbers;
+    applyAnnotations();
+  };
+  var applyAnnotations = () => {
+    if (!supported()) return;
+    const sets = Object.fromEntries(COLORS.map((c) => [c, new Highlight()]));
+    placed = /* @__PURE__ */ new Map();
+    const found = [];
+    const missing = [];
+    if (annotatable() && list.length) {
+      const index = indexText();
+      const blocks = Array.from(root.querySelectorAll("[data-line]"));
+      for (const a of list) {
+        const at = index.nodes.length ? locate(index.text, a, hintFor(index, blocks, a.line)) : null;
+        if (!at) {
+          missing.push(a.id);
+          continue;
+        }
+        const s = pointAt(index, at.start, false);
+        const e = pointAt(index, at.end, true);
+        const r = document.createRange();
+        r.setStart(s.node, s.offset);
+        r.setEnd(e.node, e.offset);
+        (sets[a.color] || sets.yellow).add(r);
+        found.push({ id: a.id, start: at.start, range: r, color: a.color });
+      }
+    }
+    for (const c of COLORS) CSS.highlights.set("folio-ann-" + c, sets[c]);
+    found.sort((x, y) => x.start - y.start);
+    for (const f of found) placed.set(f.id, f.range);
+    drawNumbers(found);
+    if (annotatable()) post({ type: "annotations", found: found.map((f) => f.id), missing });
+  };
+  var layer = document.createElement("div");
+  layer.id = "ann-layer";
+  document.body.appendChild(layer);
+  var drawNumbers = (found) => {
+    layer.replaceChildren();
+    if (!numbers) return;
+    found.forEach((f, i) => {
+      const rects = f.range.getClientRects();
+      const last = rects[rects.length - 1];
+      if (!last) return;
+      const n = document.createElement("span");
+      n.className = "ann-no " + f.color;
+      n.textContent = String(i + 1);
+      n.style.left = last.right + window.scrollX + 1 + "px";
+      n.style.top = last.top + window.scrollY - 7 + "px";
+      layer.appendChild(n);
+    });
+  };
+  window.addEventListener("resize", () => {
+    if (numbers && placed.size) applyAnnotations();
+  });
+  var scrollToAnnotation = (id) => {
+    const r = placed.get(id);
+    if (!r) return;
+    const rect = r.getBoundingClientRect();
+    window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight * 0.3, behavior: "smooth" });
+  };
+  var annotateSelection = (color, withNote) => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !annotatable()) return false;
+    const r = sel.getRangeAt(0);
+    if (!root.contains(r.commonAncestorContainer)) return false;
+    const index = indexText();
+    const span = trim(index.text, offsetOf(index, r.startContainer, r.startOffset), offsetOf(index, r.endContainer, r.endOffset));
+    if (span.end <= span.start) return false;
+    const block = blockOf(r.startContainer);
+    post({
+      type: "annotate",
+      ...describe(index.text, span.start, span.end),
+      line: block ? Number(block.dataset.line) : 0,
+      color: color || "yellow",
+      withNote: !!withNote
+    });
+    sel.removeAllRanges();
+    return true;
+  };
+  var bar = document.createElement("div");
+  bar.id = "ann-bar";
+  bar.hidden = true;
+  bar.setAttribute("role", "toolbar");
+  bar.innerHTML = COLORS.map((c) => `<button class="sw ${c}" data-color="${c}" aria-label="${LABEL[c]}" title="${LABEL[c]}"></button>`).join("") + '<span class="sep"></span><button class="act" data-act="note">\u6DFB\u52A0\u7B14\u8BB0</button><button class="act" data-act="copy">\u62F7\u8D1D</button>';
+  document.body.appendChild(bar);
+  var hideBar = () => {
+    bar.hidden = true;
+  };
+  var showBar = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !annotatable() || !sel.toString().trim()) return hideBar();
+    const r = sel.getRangeAt(0);
+    if (!root.contains(r.commonAncestorContainer)) return hideBar();
+    const rect = r.getBoundingClientRect();
+    bar.hidden = false;
+    const w = bar.offsetWidth;
+    const x = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), window.innerWidth - w - 8);
+    const y = rect.top > 54 ? rect.top - 46 : rect.bottom + 8;
+    bar.style.left = x + "px";
+    bar.style.top = y + "px";
+  };
+  bar.addEventListener("mousedown", (e) => e.preventDefault());
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.color) annotateSelection(b.dataset.color, false);
+    else if (b.dataset.act === "note") annotateSelection("yellow", true);
+    else if (b.dataset.act === "copy") post({ type: "copySelection" });
+    hideBar();
+  });
+  document.addEventListener("mouseup", (e) => {
+    if (bar.contains(e.target) || e.button !== 0) return;
+    setTimeout(showBar, 0);
+  });
+  document.addEventListener("selectionchange", () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) hideBar();
+  });
+  window.addEventListener("scroll", hideBar, { passive: true });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hideBar();
+  });
+  document.addEventListener("click", (e) => {
+    if (!placed.size || bar.contains(e.target) || e.target.closest("a")) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    const pos = document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (!pos) return;
+    for (const [id, r] of placed) {
+      if (r.isPointInRange(pos.startContainer, pos.startOffset)) {
+        post({ type: "annotationClicked", id });
+        return;
+      }
+    }
+  });
+
+  // src/render.js
+  var render = (p) => {
+    const anchor = p.preserve ? captureAnchor() : p.restore || null;
+    clearSearch();
+    S.kind = p.kind;
+    S.text = p.text;
+    S.lines = null;
+    S.view = null;
+    S.lastHeading = null;
+    S.heads = [];
+    if (p.accent) setAccent(p.accent);
+    if (p.style) setStyle(p.style);
+    setBase(p.base);
+    document.body.classList.toggle("stale", !!p.stale);
+    if (p.kind === "markdown") {
+      renderMarkdown(p.text, p.dateLine);
+    } else {
+      const lines = splitLines(p.text);
+      S.lines = lines;
+      if (p.kind === "text" && p.text.length <= HIGHLIGHT_MAX) {
+        renderPlain(lines);
+      } else if (p.kind === "log") {
+        S.view = new LineView("log", logRows(lines), lines, false);
+      } else {
+        const rows = p.lang && p.text.length <= HIGHLIGHT_MAX ? splitHighlighted(highlight(lines.join("\n"), p.lang)) : lines.map(esc);
+        if (rows.length > 1 && lines[lines.length - 1] === "") rows.pop();
+        S.view = new LineView("code", rows, lines, true);
+      }
+      if (S.view) S.view.mount();
+      post({ type: "outline", items: [] });
+    }
+    const jump = p.jump !== void 0 && p.jump !== null ? { line: p.jump, delta: window.innerHeight * 0.3 } : null;
+    if (p.kind === "log") {
+      if (!p.preserve || S.following || p.toEnd) {
+        setFollowing(true);
+        scrollToBottom();
+      } else {
+        setFollowing(false);
+        restoreAnchor(jump || anchor);
+      }
+    } else {
+      setFollowing(false);
+      if (p.toEnd) scrollToBottom();
+      else if (jump) restoreAnchor(jump);
+      else if (anchor) restoreAnchor(anchor);
+      else if (p.fragment) scrollToHeading(p.fragment);
+      else window.scrollTo(0, 0);
+    }
+    trackHeading();
+    if (p.reveal) reveal(p.reveal);
+    applyAnnotations();
+  };
+  var append = (text) => {
+    if (S.kind !== "log" || !S.view) return;
+    const parts = text.replace(/\r\n?/g, "\n").split("\n");
+    const lines = S.lines;
+    const from = Math.max(0, lines.length - 1);
+    lines[lines.length - 1] += parts[0];
+    for (let i = 1; i < parts.length; i++) lines.push(parts[i]);
+    S.text += text;
+    extendLogRows(S.view.rows, lines, from);
+    S.view.update(Math.min(from, S.view.rows.length));
+    if (S.following) scrollToBottom();
+  };
+
+  // src/selection.js
+  var blockOf2 = (node) => {
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    return el ? el.closest("[data-line]") : null;
+  };
+  var selectionMarkdown = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
+    if (S.kind !== "markdown") return sel.toString();
+    const r = sel.getRangeAt(0);
+    const a = blockOf2(r.startContainer);
+    const b = blockOf2(r.endContainer);
+    if (!a || !b) return sel.toString();
+    if (a === b && sel.toString().trim() !== a.textContent.trim()) return sel.toString();
+    const from = Number(a.dataset.line);
+    const to = Math.max(Number(a.dataset.lineEnd), Number(b.dataset.lineEnd));
+    return splitLines(S.text).slice(from, to).join("\n").replace(/\n+$/, "");
+  };
+  var paintSelection = () => {
+    if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+    const painted = new Highlight();
+    CSS.highlights.set("folio-selection", painted);
+    document.addEventListener("selectionchange", () => {
+      painted.clear();
+      const sel = window.getSelection();
+      for (let i = 0; i < sel.rangeCount; i++) {
+        const r = sel.getRangeAt(i);
+        if (!r.collapsed) painted.add(r.cloneRange());
+      }
+    });
+  };
+
+  // src/diff.js
+  var KIND = ["same", "add", "del", "chg"];
+  var SIGN = { add: "+", del: "\u2212" };
+  var sync = false;
+  var applying = false;
+  var renderDiff = (p) => {
+    clearSearch();
+    S.kind = "diff";
+    S.text = "";
+    S.lines = null;
+    S.view = null;
+    S.heads = [];
+    S.lastHeading = null;
+    const rows = p.rows;
+    const no = (n) => n < 0 ? "" : String(n + 1);
+    const text = (lines, n) => n < 0 ? "" : esc(lines[n]);
+    const out = [];
+    for (let i = 0; i < rows.length; i += 3) {
+      const k = KIND[rows[i]];
+      const o = rows[i + 1];
+      const n = rows[i + 2];
+      if (p.layout === "unified") {
+        const t = n >= 0 ? text(p.new, n) : text(p.old, o);
+        out.push(`<div class="dr ${k}"><span class="no">${no(o)}</span><span class="no">${no(n)}</span><span class="sg">${SIGN[k] || ""}</span><span class="tx">${t}</span></div>`);
+      } else if (p.layout === "split") {
+        out.push(`<div class="dr ${k}"><span class="no">${no(o)}</span><span class="tx${o < 0 ? " gap" : ""}">${text(p.old, o)}</span><span class="no">${no(n)}</span><span class="tx${n < 0 ? " gap" : ""}">${text(p.new, n)}</span></div>`);
+      } else {
+        const left = p.layout === "left";
+        const m = left ? o : n;
+        if (!p.marked && m < 0) continue;
+        const src = m < 0 ? "" : (left ? p.old : p.new)[m];
+        const head = /^#{1,2}\s/.test(src) ? src.startsWith("# ") ? " h1" : " h2" : "";
+        out.push(`<div class="dr ${p.marked ? k : "same"}${m < 0 ? " gap" : ""}${head}"><span class="no">${no(m)}</span><span class="tx">${esc(src)}</span></div>`);
+      }
+    }
+    const div = document.createElement("div");
+    div.className = "diff " + p.layout;
+    div.innerHTML = out.join("");
+    root.replaceChildren(div);
+    post({ type: "outline", items: [] });
+    applyAnnotations();
+    sync = !!p.sync;
+    if (p.restore !== void 0 && p.restore !== null) {
+      applying = true;
+      window.scrollTo(0, p.restore);
+    } else if (p.toChange) {
+      const first = div.querySelector(".add, .del, .chg");
+      if (first) first.scrollIntoView({ block: "center" });
+      else window.scrollTo(0, 0);
+    } else {
+      window.scrollTo(0, 0);
+    }
+  };
+  var scrollTop = (top) => {
+    if (Math.abs(window.scrollY - top) < 1) return;
+    applying = true;
+    window.scrollTo(0, top);
+  };
+  var reportScroll = () => {
+    if (!sync || S.kind !== "diff") return;
+    if (applying) {
+      applying = false;
+      return;
+    }
+    post({ type: "scroll", top: window.scrollY });
+  };
+
+  // src/input.js
+  var lastMetrics = "";
+  var reportMetrics = () => {
+    const height = (document.scrollingElement || document.documentElement).scrollHeight;
+    const key = `${window.scrollY},${height},${window.innerHeight}`;
+    if (key === lastMetrics) return;
+    lastMetrics = key;
+    post({ type: "metrics", top: window.scrollY, height, view: window.innerHeight });
+  };
+  var scrollToOffset = (y) => window.scrollTo(0, y);
+  var listen = () => {
+    let ticking = false;
+    window.addEventListener("scroll", () => {
+      reportAnchor();
+      reportScroll();
+      keepGliding();
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        if (S.view) S.view.draw();
+        trackHeading();
+        reportMetrics();
+        if (S.kind === "log") {
+          const bottom = atBottom();
+          if (bottom !== S.following) setFollowing(bottom);
+        }
+      });
+    }, { passive: true });
+    window.addEventListener("resize", () => {
+      if (S.view && S.view.virtual) S.view.draw();
+      reportMetrics();
+    });
+    new ResizeObserver(reportMetrics).observe(document.body);
+    followBtn.addEventListener("click", () => {
+      setFollowing(true);
+      scrollToBottom();
+    });
+    document.addEventListener("click", (e) => {
+      const copy = e.target.closest(".cb-copy");
+      if (copy) {
+        e.preventDefault();
+        const pre = copy.closest(".codeblock").querySelector("pre");
+        post({ type: "copy", text: pre.textContent });
+        return;
+      }
+      const a = e.target.closest("a[href]");
+      if (!a) return;
+      e.preventDefault();
+      const raw = a.getAttribute("href");
+      if (raw.startsWith("#")) {
+        scrollToHeading(decodeURIComponent(raw.slice(1)));
+        return;
+      }
+      post({ type: "link", href: a.href, newWindow: e.metaKey });
+    }, true);
+    document.addEventListener("contextmenu", (e) => {
+      const a = e.target.closest("a[href]");
+      const sel = window.getSelection();
+      post({
+        type: "context",
+        href: a ? a.href : null,
+        rawHref: a ? a.getAttribute("href") : null,
+        text: sel ? sel.toString() : ""
+      });
+    }, true);
+    let typed = "";
+    let typedAt = 0;
+    document.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (e.key.length !== 1) return;
+      const now = Date.now();
+      let seq = (now - typedAt < 500 ? typed : "") + e.key;
+      let hit = matchKeys(seq);
+      if (!hit.name && !hit.prefix && seq.length > 1) {
+        seq = e.key;
+        hit = matchKeys(seq);
+      }
+      typed = "";
+      if (hit.name) {
+        runKey(hit.name);
+      } else if (hit.prefix) {
+        typed = seq;
+        typedAt = now;
+      } else {
+        return;
+      }
+      e.preventDefault();
+    });
+  };
+  var keys = { down: "j", up: "k", next: "]", prev: "[", top: "gg", bottom: "G" };
+  var setKeys = (k) => {
+    keys = { ...k };
+  };
+  var matchKeys = (seq) => {
+    let name = null;
+    let prefix = false;
+    for (const [n, k] of Object.entries(keys)) {
+      if (k === seq) name = n;
+      else if (k.startsWith(seq)) prefix = true;
+    }
+    return { name, prefix };
+  };
+  var runKey = (name) => {
+    const line = 56;
+    switch (name) {
+      case "down":
+        window.scrollBy(0, line);
+        break;
+      case "up":
+        window.scrollBy(0, -line);
+        break;
+      case "bottom":
+        scrollToBottom();
+        break;
+      case "top":
+        window.scrollTo(0, 0);
+        break;
+      case "next": {
+        const next = S.heads.find((h) => h.getBoundingClientRect().top > 20);
+        if (next) scrollToHeading(next.id);
+        break;
+      }
+      case "prev": {
+        const prev = S.heads.filter((h) => h.getBoundingClientRect().top < -2).pop();
+        if (prev) scrollToHeading(prev.id);
+        break;
+      }
+    }
+  };
+
+  // src/copy.js
+  var MONO = "ui-monospace, 'SF Mono', Menlo, monospace";
+  var DROP = ".cb-tools, .doc-date, .footnote-backref, #ann-bar, #ann-layer, #flash, script, style";
+  var SYNTAX = [
+    [["keyword", "literal", "selector-tag"], "color:#9B2393"],
+    [["title", "type", "built_in", "attr", "attribute", "name", "selector-class", "selector-id", "variable"], "color:#0B4F79"],
+    [["string", "regexp", "template-tag", "symbol", "link", "char"], "color:#C41A16"],
+    [["number", "bullet"], "color:#1C00CF"],
+    [["comment", "quote", "meta"], "color:#5D6C79"],
+    [["section"], "color:#0B4F79;font-weight:600"],
+    [["punctuation", "operator"], "color:#6E6E73"],
+    [["addition"], "color:#30A14E"],
+    [["deletion"], "color:#D12F1B"],
+    [["emphasis"], "font-style:italic"],
+    [["strong"], "font-weight:600"]
+  ];
+  var SYNTAX_STYLE = new Map(SYNTAX.flatMap(([names, style]) => names.map((n) => [n, style])));
+  var TAG_STYLE = {
+    H1: "font-size:1.9em;font-weight:700;margin:0.8em 0 0.4em",
+    H2: "font-size:1.45em;font-weight:650;margin:0.8em 0 0.4em",
+    H3: "font-size:1.2em;font-weight:650;margin:0.8em 0 0.4em",
+    H4: "font-size:1em;font-weight:650;margin:0.8em 0 0.4em",
+    PRE: `background:#F5F5F7;border-radius:8px;padding:12px 14px;font-family:${MONO};font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:#1D1D1F`,
+    BLOCKQUOTE: "margin:0.8em 0;padding:2px 14px;border-left:3px solid #D2D2D7;color:#6E6E73",
+    TABLE: "border-collapse:collapse;margin:0.8em 0",
+    TH: "border:1px solid #D2D2D7;padding:6px 10px;background:#F5F5F7;font-weight:600;text-align:left",
+    TD: "border:1px solid #D2D2D7;padding:6px 10px",
+    A: "color:#0066CC",
+    HR: "border:none;border-top:1px solid #D2D2D7",
+    MARK: "background:#FFE58F"
+  };
+  var INLINE_CODE = `font-family:${MONO};font-size:0.9em;background:#F0F0F2;border-radius:4px;padding:0.1em 0.35em`;
+  var syntaxStyle = (el) => {
+    for (const c of el.classList) {
+      if (!c.startsWith("hljs-")) continue;
+      const style = SYNTAX_STYLE.get(c.slice(5));
+      if (style) return style;
+    }
+    return null;
+  };
+  var texOf = (katex) => {
+    const a = katex.querySelector('annotation[encoding="application/x-tex"]');
+    return (a ? a.textContent : katex.textContent).trim();
+  };
+  var inline = (box) => {
+    box.querySelectorAll(DROP).forEach((el) => el.remove());
+    for (const d of box.querySelectorAll(".katex-display")) {
+      const p = document.createElement("p");
+      p.textContent = `$$${texOf(d)}$$`;
+      p.setAttribute("style", `font-family:${MONO};text-align:center`);
+      d.replaceWith(p);
+    }
+    for (const k of box.querySelectorAll(".katex")) {
+      const span = document.createElement("span");
+      span.textContent = `$${texOf(k)}$`;
+      span.setAttribute("style", `font-family:${MONO}`);
+      k.replaceWith(span);
+    }
+    for (const input of box.querySelectorAll("input[type=checkbox]")) {
+      input.replaceWith(document.createTextNode(input.checked || input.hasAttribute("checked") ? "\u2611 " : "\u2610 "));
+    }
+    for (const wrap of box.querySelectorAll(".table-wrap")) wrap.replaceWith(...wrap.childNodes);
+    for (const alert of box.querySelectorAll(".markdown-alert")) {
+      alert.setAttribute("data-style", "margin:0.8em 0;padding:2px 14px;border-left:3px solid #0066CC");
+    }
+    for (const el of box.querySelectorAll("*")) {
+      let style = el.getAttribute("data-style") || TAG_STYLE[el.tagName] || null;
+      if (el.tagName === "CODE" && !el.closest("pre")) style = INLINE_CODE;
+      else if (el.tagName === "SPAN") style = syntaxStyle(el);
+      else if (el.classList.contains("markdown-alert-title")) style = "font-weight:600";
+      for (const a of Array.from(el.attributes)) {
+        if (!["href", "src", "alt", "title", "colspan", "rowspan", "start"].includes(a.name)) el.removeAttribute(a.name);
+      }
+      if (style) el.setAttribute("style", style);
+    }
+  };
+  var plainOf = (box) => {
+    const host = document.createElement("div");
+    host.setAttribute("style", "position:fixed;left:-100000px;top:0;width:800px;white-space:normal");
+    host.appendChild(box);
+    document.body.appendChild(host);
+    const text = box.innerText;
+    host.remove();
+    return text.replace(/\n{3,}/g, "\n\n").trim();
+  };
+  var article = () => root.querySelector(".md");
+  var KEEP = /* @__PURE__ */ new Set(["PRE", "CODE", "A", "STRONG", "EM", "B", "I", "DEL", "S", "MARK", "SUP", "SUB", "BLOCKQUOTE"]);
+  var selectionBox = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    const md2 = article();
+    if (!md2 || !md2.contains(r.commonAncestorContainer)) return null;
+    let content = r.cloneContents();
+    for (let el = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement; el && el !== md2; el = el.parentElement) {
+      if (el.closest(".katex")) continue;
+      if (!KEEP.has(el.tagName)) continue;
+      const wrap = el.cloneNode(false);
+      wrap.appendChild(content);
+      content = wrap;
+    }
+    const formula = (r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement).closest(".katex");
+    const box = document.createElement("div");
+    box.appendChild(formula ? formula.cloneNode(true) : content);
+    return box;
+  };
+  var rich = (box) => {
+    inline(box);
+    return { html: box.innerHTML, text: plainOf(box) };
+  };
+  var documentRich = () => {
+    const md2 = S.kind === "markdown" ? article() : null;
+    if (!md2) return { html: "", text: root.innerText };
+    const box = document.createElement("div");
+    box.appendChild(md2.cloneNode(true));
+    return rich(box);
+  };
+  document.addEventListener("copy", (e) => {
+    if (S.kind !== "markdown" || !e.clipboardData) return;
+    const box = selectionBox();
+    if (!box) return;
+    const out = rich(box);
+    e.clipboardData.setData("text/html", out.html);
+    e.clipboardData.setData("text/plain", out.text);
+    e.preventDefault();
+  });
+  var autoCopy = false;
+  var setAutoCopy = (on) => {
+    autoCopy = !!on;
+  };
+  document.addEventListener("mouseup", (e) => {
+    if (!autoCopy || e.button !== 0 || e.target.closest("#ann-bar, #follow, button")) return;
+    setTimeout(() => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
+      post({ type: "copySelection" });
+    }, 0);
+  });
+
+  // src/main.js
+  listen();
+  paintSelection();
   window.Folio = {
     render,
+    //                 (payload)        replace the document
+    renderDiff,
+    //             (payload)        show a diff instead (timeline, compare)
+    scrollTop,
+    //              (y)              follow the other pane of a comparison
+    scrollToOffset,
+    //         (y)              the window's scroll bar was dragged
     append,
+    //                 (text)           new bytes at the end of a log
     search,
+    //                 (query)          -> {count, items}: matches in the document
     pick,
+    //                   (index)          scroll to a match and mark it
     reveal,
-    clearSearch: () => { matches = []; clearFlash(); },
+    //                 ({line, query})  mark the hit of a folder search on a source line
+    clearSearch,
+    //            ()               forget the matches, remove the mark
     scrollToHeading,
+    //        (id, smooth)     an element id, or ":h<n>" for the n-th heading
     setAccent,
+    //              (hex)
     setStyle,
-    setStale: (on) => document.body.classList.toggle('stale', !!on),
+    //               ({font, size, width, opacity})
+    setAnnotations,
+    //         ({items, numbers}) highlights to place now and after every render
+    annotateSelection,
+    //      (color, withNote) -> bool  the selection as an annotation (posts "annotate")
+    scrollToAnnotation,
+    //     (id)
+    setKeys,
+    //                ({down, up, next, prev, top, bottom})  reading keys, one or two characters each
+    setAutoCopy,
+    //            (on)             copy mouse selections at once
+    setStale: (on) => document.body.classList.toggle("stale", !!on),
+    // the file is gone: dim the last content
     selectionMarkdown,
-    documentHTML: () => root.innerHTML,
-    documentText: () => root.innerText
+    //      () -> string     the selection's Markdown source
+    documentRich
+    //             () -> {html, text}  the whole document for 拷贝全文为富文本
   };
-
-  post({ type: 'ready' });
+  post({ type: "ready" });
 })();

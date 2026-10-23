@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+@testable import Folio
 
 /// A fresh folder per test, removed afterwards.
 final class TempFolder {
@@ -55,4 +56,22 @@ func waitUntil(_ what: String = "condition", timeout: TimeInterval = 5, _ condit
         try? await Task.sleep(for: .milliseconds(20))
     }
     XCTFail("Timed out waiting for \(what)", file: file, line: line)
+}
+
+/// The test host shares the app's defaults domain: a test that shows, folds or moves the right column's cards starts
+/// from its defaults and puts the user's own layout back afterwards.
+@MainActor
+final class SavedInspectorLayout {
+    private static let keys = [InspectorSection.visibleKey, InspectorSection.orderKey, InspectorSection.foldedKey]
+    private let saved: [String: Any]
+
+    init() {
+        let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier!) ?? [:]
+        saved = own.filter { Self.keys.contains($0.key) }
+        for key in Self.keys { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
+    func restore() {
+        for key in Self.keys { UserDefaults.standard.set(saved[key], forKey: key) }
+    }
 }

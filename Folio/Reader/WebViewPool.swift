@@ -1,15 +1,26 @@
 import WebKit
 
-/// Forwards script messages to whoever owns the web view now. WKUserContentController retains its handlers,
-/// so the owner is held weakly here.
+/// Whoever owns a web view now: gets the page's messages, decoded.
+protocol PageMessageHandler: AnyObject {
+    func received(_ message: PageMessage)
+}
+
+/// Decodes script messages and forwards them to whoever owns the web view now. WKUserContentController retains
+/// its handlers, so the owner is held weakly here.
 final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
-    weak var target: WKScriptMessageHandler?
+    weak var target: PageMessageHandler?
     /// The page posts "ready" once; a pre-warmed view may get it before it has an owner.
     private(set) var isReady = false
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let body = message.body as? [String: Any], body["type"] as? String == "ready" { isReady = true }
-        target?.userContentController(controller, didReceive: message)
+        guard let decoded = PageMessage(body: message.body) else {
+            #if DEBUG
+            print("Folio: unknown page message", message.body)
+            #endif
+            return
+        }
+        if decoded == .ready { isReady = true }
+        target?.received(decoded)
     }
 }
 
@@ -57,9 +68,26 @@ final class WebViewPool {
 }
 
 /// The reader's web view. Drops pass through to the window (which opens the dropped file) instead of the page,
-/// and the context menu is rebuilt by the bridge.
+/// the context menu is rebuilt by the bridge, and a click makes its pane the window's current one.
 final class ReaderWebView: WKWebView {
     var menuBuilder: ((NSMenu, NSEvent) -> Void)?
+    var onActivate: (() -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate?()
+        super.mouseDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onActivate?()
+        super.rightMouseDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onActivate?() }
+        return became
+    }
 
     override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
 

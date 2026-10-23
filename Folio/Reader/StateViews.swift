@@ -39,6 +39,7 @@ struct StateMessage: View {
 
 /// Shown above the last content when the file was moved, renamed or deleted.
 struct GoneBanner: View {
+    let pane: Pane
     let model: ReaderModel
 
     var body: some View {
@@ -56,8 +57,10 @@ struct GoneBanner: View {
                 HStack(spacing: 8) {
                     Button("查找文件…") { findFile() }
                         .buttonStyle(.glass)
-                    Button("关闭窗口") { model.window?.performClose(nil) }
-                        .buttonStyle(.borderless)
+                    Button(model.panes.count > 1 ? "关闭窗格" : "关闭窗口") {
+                        if model.panes.count > 1 { model.closePane(pane) } else { model.window?.performClose(nil) }
+                    }
+                    .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
                 }
                 .controlSize(.small)
@@ -74,12 +77,12 @@ struct GoneBanner: View {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
-        panel.directoryURL = model.fileURL?.deletingLastPathComponent()
-        panel.nameFieldStringValue = model.fileURL?.lastPathComponent ?? ""
+        panel.directoryURL = pane.fileURL?.deletingLastPathComponent()
+        panel.nameFieldStringValue = pane.fileURL?.lastPathComponent ?? ""
         guard let window = model.window else { return }
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
-            MainActor.assumeIsolated { model.open(url) }
+            MainActor.assumeIsolated { model.open(url, in: pane) }
         }
     }
 }

@@ -16,7 +16,7 @@ enum DataFolder {
     }()
 }
 
-/// A small wrapper over the system SQLite: session state, recents and (later) annotations live in one file.
+/// A small wrapper over the system SQLite: session state, recents, annotations and the snapshot list live in one file.
 final class Store {
     static let shared = Store(url: DataFolder.url.appendingPathComponent("folio.sqlite"))
 
@@ -38,9 +38,14 @@ final class Store {
     }
 
     private var db: OpaquePointer?
+    /// Statements that failed so far; a transaction rolls back when this grows inside it.
+    private var failures = 0
 
     init(url: URL) {
         if sqlite3_open(url.path, &db) != SQLITE_OK {
+            #if DEBUG
+            print("Folio SQLite: cannot open", url.path, db.map { String(cString: sqlite3_errmsg($0)) } ?? "")
+            #endif
             sqlite3_close(db)
             db = nil
             return
@@ -63,6 +68,30 @@ final class Store {
             PRAGMA user_version = 1;
             """)
         }
+        if version < 2 {
+            // Split view (the session's other panes), annotations and local snapshots for the timeline.
+            transaction {
+                execute("ALTER TABLE session ADD COLUMN panes TEXT")
+                execute("ALTER TABLE session ADD COLUMN focused INTEGER")
+                execute("ALTER TABLE session ADD COLUMN widths TEXT")
+                execute("""
+                CREATE TABLE IF NOT EXISTS annotations (
+                    id TEXT PRIMARY KEY, path TEXT NOT NULL, quote TEXT NOT NULL, prefix TEXT NOT NULL,
+                    suffix TEXT NOT NULL, line INTEGER NOT NULL, color TEXT NOT NULL, note TEXT NOT NULL,
+                    created REAL NOT NULL
+                )
+                """)
+                execute("CREATE INDEX IF NOT EXISTS annotations_path ON annotations (path)")
+                execute("""
+                CREATE TABLE IF NOT EXISTS snapshots (
+                    path TEXT NOT NULL, hash TEXT NOT NULL, taken REAL NOT NULL, size INTEGER NOT NULL,
+                    added INTEGER NOT NULL, removed INTEGER NOT NULL
+                )
+                """)
+                execute("CREATE INDEX IF NOT EXISTS snapshots_path ON snapshots (path, taken)")
+                execute("PRAGMA user_version = 2")
+            }
+        }
     }
 
     // MARK: Statements
@@ -71,18 +100,22 @@ final class Store {
     func execute(_ sql: String, _ args: [Value] = []) -> Bool {
         guard let db else { return false }
         if args.isEmpty {
-            return sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK
+            guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { return failed(sql) }
+            return true
         }
         guard let stmt = prepare(sql, args) else { return false }
         defer { sqlite3_finalize(stmt) }
-        return sqlite3_step(stmt) == SQLITE_DONE
+        guard sqlite3_step(stmt) == SQLITE_DONE else { return failed(sql) }
+        return true
     }
 
     func query(_ sql: String, _ args: [Value] = []) -> [[Value]] {
         guard let stmt = prepare(sql, args) else { return [] }
         defer { sqlite3_finalize(stmt) }
         var rows: [[Value]] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var step = sqlite3_step(stmt)
+        defer { if step != SQLITE_DONE { failed(sql) } }
+        while step == SQLITE_ROW {
             var row: [Value] = []
             for i in 0..<sqlite3_column_count(stmt) {
                 switch sqlite3_column_type(stmt, i) {
@@ -93,15 +126,30 @@ final class Store {
                 }
             }
             rows.append(row)
+            step = sqlite3_step(stmt)
         }
         return rows
     }
 
-    /// Runs `body` in one transaction.
-    func transaction(_ body: () -> Void) {
-        execute("BEGIN")
+    /// Runs `body` in one transaction, rolled back when a statement in it fails. Returns whether it was committed.
+    @discardableResult
+    func transaction(_ body: () -> Void) -> Bool {
+        guard execute("BEGIN") else { return false }
+        let before = failures
         body()
-        execute("COMMIT")
+        if failures == before && execute("COMMIT") { return true }
+        execute("ROLLBACK")
+        return false
+    }
+
+    /// Counts the failure and, in debug builds, says what went wrong. Returns false, for `execute`.
+    @discardableResult
+    private func failed(_ sql: String) -> Bool {
+        failures += 1
+        #if DEBUG
+        print("Folio SQLite error:", db.map { String(cString: sqlite3_errmsg($0)) } ?? "not open", "—", sql)
+        #endif
+        return false
     }
 
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -110,9 +158,8 @@ final class Store {
         guard let db else { return nil }
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            #if DEBUG
-            print("Folio SQLite error:", String(cString: sqlite3_errmsg(db)), sql)
-            #endif
+            sqlite3_finalize(stmt)
+            failed(sql)
             return nil
         }
         for (i, arg) in args.enumerated() {
