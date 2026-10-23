@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import WebKit
 
 struct ReaderView: View {
@@ -10,22 +9,31 @@ struct ReaderView: View {
     @AppStorage(AccentOption.storageKey) private var accent: AccentOption = .green
     @AppStorage(Prefs.Key.documentAccent) private var documentAccent = ""
     @AppStorage(Prefs.Key.windowOpacity) private var opacity: Double = 100
-    @AppStorage("sidebarWidth") private var sidebarWidth: Double = 244
-    @AppStorage(InspectorSection.widthKey) private var inspectorWidth: Double = 300
+    @AppStorage(SidebarView.widthKey) private var sidebarWidth: Double = SidebarView.defaultWidth
+    @AppStorage(InspectorSection.widthKey) private var inspectorWidth: Double = Inspector.defaultWidth
+    /// For how far the columns' edges can be dragged.
+    @State private var width: Double = 0
 
     /// Three columns as tall as the window: the sidebar and the right column (Inspector) on the sidebar material,
     /// the page between them. The sidebar is one flush panel (not the floating inset one NavigationSplitView draws),
     /// so the window is laid out by hand. The header lies over the page and the right column, and everything below
-    /// it starts at the same height; the page's scroll bar is at the window's right edge.
+    /// it starts at the same height; the page's scroll bar is at the window's right edge. As the window narrows the
+    /// right column folds away, then the sidebar, down to the reading area's minimum width (ReaderModel.layoutColumns).
     var body: some View {
         HStack(spacing: 0) {
             if model.sidebarVisible {
                 SidebarView(model: model)
                     .padding(.top, ReaderHeader.height) // below the traffic lights
-                    .overlay(alignment: .top) { WindowDragArea().frame(height: ReaderHeader.height) }
+                    .overlay(alignment: .top) {
+                        WindowDragArea()
+                            .frame(height: ReaderHeader.height)
+                            .overlay(alignment: .trailing) {
+                                SidebarToggle(model: model).padding(.trailing, 10)
+                            }
+                    }
                     .frame(width: sidebarWidth)
                     .background { SidebarMaterial().ignoresSafeArea() }
-                    .overlay(alignment: .trailing) { SidebarEdge(width: $sidebarWidth) }
+                    .overlay(alignment: .trailing) { SidebarEdge(width: $sidebarWidth, limit: columnLimit(besides: inspectorVisibleWidth)) }
                     .transition(.move(edge: .leading))
             }
             HStack(spacing: 0) {
@@ -43,7 +51,7 @@ struct ReaderView: View {
                         .ignoresSafeArea()
                 }
                 if model.inspectorVisible {
-                    Inspector(model: model)
+                    Inspector(model: model, limit: columnLimit(besides: model.sidebarVisible ? sidebarWidth : 0))
                         .transition(.move(edge: .trailing))
                 }
             }
@@ -57,7 +65,7 @@ struct ReaderView: View {
         .ignoresSafeArea(edges: .top)
         .coordinateSpace(.named(ReaderView.space))
         .tint(accent.color)
-        .onDrop(of: [.fileURL], delegate: WindowDropDelegate(model: model))
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .top) {
             if let quickOpen = model.quickOpen {
                 ZStack(alignment: .top) {
@@ -77,17 +85,51 @@ struct ReaderView: View {
                     .transition(.opacity)
             }
         }
+        .overlay(alignment: .topLeading) {
+            // In place of the system's green + badge (ReaderWindow takes drops as generic, which draws none), one
+            // in the accent color.
+            if model.isDropTargeted, let point = model.dropPoint {
+                DropBadge()
+                    .offset(x: point.x + 6, y: point.y + 10)
+                    .allowsHitTesting(false)
+            }
+        }
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
-        .onChange(of: model.panes.count, initial: true) { fitMinimumWidth() }
-        .onChange(of: model.sidebarVisible) { fitMinimumWidth() }
-        .onChange(of: model.inspectorVisible) { fitMinimumWidth() }
+        .onChange(of: model.panes.count, initial: true) { model.fitWindow() }
+        .onChange(of: sidebarWidth) { model.layoutColumns() }
+        .onChange(of: inspectorWidth) { model.layoutColumns() }
         .onChange(of: accent) { model.updateDocumentAccent() }
         .onChange(of: documentAccent) { model.updateDocumentAccent() }
         .onChange(of: opacity, initial: true) { _, value in model.setTranslucent(value < 100) }
     }
 
-    private func fitMinimumWidth() {
-        model.fitMinimumWidth(sidebar: model.sidebarVisible ? sidebarWidth : 0, inspector: model.inspectorVisible ? inspectorWidth : 0)
+    private var inspectorVisibleWidth: Double { model.inspectorVisible ? inspectorWidth : 0 }
+
+    /// How wide a side column may be dragged beside the other one, keeping the reading area at its minimum.
+    private func columnLimit(besides other: Double) -> Double {
+        width > 0 ? width - other - model.minReadingWidth : .infinity
+    }
+}
+
+/// Shows or hides the sidebar: at the right of the sidebar's top band, or after the traffic lights while it is hidden.
+private struct SidebarToggle: View {
+    let model: ReaderModel
+    @State private var hover = false
+
+    var body: some View {
+        let title = model.sidebarVisible ? "隐藏边栏" : "显示边栏"
+        Button { model.toggleSidebar() } label: {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, height: 28)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(nsColor: Palette.fieldFill)).opacity(hover ? 1 : 0))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(ShortcutStore.shared.shortcut(for: .toggleSidebar).map { "\(title)（\($0.display)）" } ?? title)
+        .accessibilityLabel(title)
     }
 }
 
@@ -101,6 +143,10 @@ struct ReaderHeader: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            if !model.sidebarVisible {
+                SidebarToggle(model: model)
+                    .transition(.opacity)
+            }
             TitleButton(model: model)
             Spacer(minLength: 12)
             HStack(spacing: 0) {
@@ -113,7 +159,7 @@ struct ReaderHeader: View {
             .glassEffect(.regular, in: Capsule())
         }
         // With the sidebar hidden, the traffic lights sit over the header's leading edge.
-        .padding(.leading, model.sidebarVisible ? 10 : 78)
+        .padding(.leading, model.sidebarVisible ? 10 : 74)
         .padding(.trailing, 12)
         .frame(height: Self.height)
         .background(WindowDragArea())
@@ -228,6 +274,8 @@ struct WindowDragArea: View {
 /// A hairline between sidebar and page that also resizes the sidebar.
 private struct SidebarEdge: View {
     @Binding var width: Double
+    /// The widest the window leaves room for.
+    let limit: Double
     @State private var start: Double?
     @State private var hover = false
 
@@ -251,7 +299,7 @@ private struct SidebarEdge: View {
                             .onChanged { value in
                                 let from = start ?? width
                                 if start == nil { start = from }
-                                width = min(max(from + value.translation.width, 200), 420)
+                                width = min(max(from + value.translation.width, 200), max(200, min(420, limit)))
                             }
                             .onEnded { _ in start = nil }
                     )
@@ -269,72 +317,14 @@ struct WebReader: NSViewRepresentable {
 
 // MARK: - Drop target
 
-/// Dropping files or folders on the window (DragDrop board). The web views pass drags through to here. Over the
-/// panes, a file's drop point decides whether it replaces a pane's file or opens a new pane beside it
-/// (PaneLayout.zone); folders open in a new window.
-struct WindowDropDelegate: DropDelegate {
-    let model: ReaderModel
-
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
-
-    func dropEntered(info: DropInfo) {
-        model.isDropTargeted = true
-        model.dropTarget = nil
-        model.dropZone = nil
-        guard let provider = info.itemProviders(for: [.fileURL]).first else { return }
-        let location = info.location
-        _ = provider.loadObject(ofClass: URL.self) { url, _ in
-            Task { @MainActor in
-                guard model.isDropTargeted else { return }
-                model.dropTarget = url
-                model.updateDropZone(at: location)
-            }
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        model.updateDropZone(at: info.location)
-        return DropProposal(operation: .copy)
-    }
-
-    func dropExited(info: DropInfo) {
-        model.isDropTargeted = false
-        model.dropTarget = nil
-        model.dropZone = nil
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        model.updateDropZone(at: info.location)
-        let zone = model.dropZone
-        model.isDropTargeted = false
-        model.dropTarget = nil
-        model.dropZone = nil
-        let providers = info.itemProviders(for: [.fileURL])
-        Task { @MainActor in
-            var urls: [URL] = []
-            for provider in providers {
-                if let url = await provider.loadFileURL() { urls.append(url) }
-            }
-            model.handleDrop(urls, zone: zone)
-        }
-        return !providers.isEmpty
-    }
-}
-
-private extension NSItemProvider {
-    func loadFileURL() async -> URL? {
-        await withCheckedContinuation { continuation in
-            _ = loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
-        }
-    }
-}
-
+/// Over the panes while a file or folder is dragged over the window (ReaderWindow takes the drop).
 struct DropOverlay: View {
     let url: URL?
 
     var body: some View {
         let isFolder = url?.isDirectory ?? false
         ZStack {
+            DropBackdrop()
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(.tint.opacity(0.1))
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -360,5 +350,26 @@ struct DropOverlay: View {
         }
         .padding(10)
         .allowsHitTesting(false)
+    }
+}
+
+/// Under a drop target: the page behind it blurred, so the words on it read clearly.
+struct DropBackdrop: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(.regularMaterial)
+    }
+}
+
+/// The + by the pointer while a file is dragged over the window.
+private struct DropBadge: View {
+    var body: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 10, weight: .heavy))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(.tint))
+            .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
     }
 }

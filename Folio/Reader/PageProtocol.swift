@@ -22,6 +22,8 @@ enum PageMessage: Equatable {
     /// Where the annotations were placed: found ones in document order, and those whose text is gone.
     case annotations(found: [String], missing: [String])
     case annotationClicked(String)
+    /// The picked annotation's passage has been on screen and scrolled out of view.
+    case annotationLeft(String)
     /// The annotation bar's 拷贝.
     case copySelection
     case error(message: String, location: String)
@@ -81,6 +83,8 @@ extension PageMessage: Decodable {
                                 missing: try c.decodeIfPresent([String].self, forKey: .missing) ?? [])
         case "annotationClicked":
             self = .annotationClicked(try c.decode(String.self, forKey: .id))
+        case "annotationLeft":
+            self = .annotationLeft(try c.decode(String.self, forKey: .id))
         case "copySelection":
             self = .copySelection
         case "error":
@@ -106,6 +110,8 @@ enum PageCall {
     /// The annotations to place now and after every render; `numbers` while the notes panel shows.
     case setAnnotations([Annotation], numbers: Bool)
     case scrollToAnnotation(String)
+    /// The annotation picked in the notes card, to report once its passage scrolls out of view; nil for none.
+    case watchAnnotation(String?)
     /// 选中文字后自动拷贝.
     case setAutoCopy(Bool)
     /// The selection as a new annotation (the context menu's 高亮 and 添加笔记…).
@@ -134,6 +140,7 @@ enum PageCall {
         case .scrollToOffset: "Folio.scrollToOffset(p)"
         case .setAnnotations: "Folio.setAnnotations(p)"
         case .scrollToAnnotation: "Folio.scrollToAnnotation(p)"
+        case .watchAnnotation: "Folio.watchAnnotation(p)"
         case .setAutoCopy: "Folio.setAutoCopy(p)"
         case .annotateSelection: "Folio.annotateSelection(p.color, p.withNote)"
         case .append: "Folio.append(p)"
@@ -155,6 +162,7 @@ enum PageCall {
         case .scrollTop(let top), .scrollToOffset(let top): ["p": top]
         case .setAnnotations(let list, let numbers): ["p": ["items": list.map(\.arguments), "numbers": numbers]]
         case .scrollToAnnotation(let id): ["p": id]
+        case .watchAnnotation(let id): ["p": id ?? NSNull()]
         case .setAutoCopy(let on): ["p": on]
         case .annotateSelection(let color, let withNote): ["p": ["color": color.rawValue, "withNote": withNote]]
         case .append(let text): ["p": text]

@@ -211,6 +211,7 @@ private struct SplitDropPreview: View {
 
     var body: some View {
         ZStack {
+            DropBackdrop()
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(.tint.opacity(0.16))
             RoundedRectangle(cornerRadius: 18, style: .continuous)

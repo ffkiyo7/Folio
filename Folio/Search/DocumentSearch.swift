@@ -125,7 +125,7 @@ struct DocumentSearchView: View {
             if !enabled {
                 hint("这个文件不能搜索。")
             } else if search.query.isEmpty {
-                hint("输入文字，在当前文件里查找。")
+                // Just the field.
             } else if search.items.isEmpty {
                 hint("没有找到“\(search.query)”")
             } else {
@@ -151,7 +151,7 @@ struct DocumentSearchView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
-            TextField("搜索", text: $search.query)
+            TextField("输入文字", text: $search.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($focused)

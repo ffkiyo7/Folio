@@ -33,12 +33,20 @@ final class ReaderModel {
     private(set) var root: URL?
     private(set) var notice: Notice = .path
     private(set) var copiedLabel = "已拷贝路径"
-    var sidebarVisible = true
+    /// The sidebar and the right column as the user left them (⌃⌘S, ⌥⌘I, the buttons for them). One that doesn't
+    /// fit beside the reading area is hidden (layoutColumns): the right column first as the window narrows, then
+    /// the sidebar; they come back in the other order as it widens.
+    private(set) var sidebarWanted = true
+    private(set) var inspectorWanted = UserDefaults.standard.bool(forKey: InspectorSection.visibleKey)
+    private(set) var sidebarVisible = true
+    private(set) var inspectorVisible = UserDefaults.standard.bool(forKey: InspectorSection.visibleKey)
     /// Set while a file or folder is dragged over the window.
     var dropTarget: URL?
     var isDropTargeted = false
     /// Where a file dragged over the panes would land; nil for folders.
     var dropZone: PaneLayout.DropZone?
+    /// The pointer while something is dragged over the window, in ReaderView's coordinate space.
+    var dropPoint: CGPoint?
     /// The panes' area in ReaderView's coordinate space, for drops.
     @ObservationIgnored var paneAreaFrame: CGRect = .zero
     /// ⌘P panel, while shown.
@@ -49,15 +57,18 @@ final class ReaderModel {
     private(set) var markDifferences = false
     /// Aligned rows that differ, while marking.
     private(set) var differenceCount = 0
-    /// The right column (Inspector): shown or not, its cards' order, the folded ones. A new window starts the way
-    /// the last change in any window left them.
-    private(set) var inspectorVisible = UserDefaults.standard.bool(forKey: InspectorSection.visibleKey)
+    /// The right column's cards in order, as the last change in any window left them. Every file opens with all of
+    /// them folded.
     private(set) var inspectorOrder = InspectorSection.order(from: UserDefaults.standard.string(forKey: InspectorSection.orderKey))
-    private(set) var foldedSections = InspectorSection.folded(from: UserDefaults.standard.string(forKey: InspectorSection.foldedKey))
+    private(set) var foldedSections = Set(InspectorSection.allCases)
     /// A card or note to scroll the column to.
     private(set) var inspectorReveal: InspectorReveal?
-    /// The card picked in the notes card.
-    var selectedAnnotation: String?
+    /// The card picked in the notes card. It is dropped once its passage scrolls out of view in the page.
+    var selectedAnnotation: String? {
+        didSet {
+            if selectedAnnotation != oldValue { focused.web.send(.watchAnnotation(selectedAnnotation)) }
+        }
+    }
     /// The note field to focus once shown: an annotation just made with 添加笔记.
     var editingAnnotation: String?
 
@@ -169,6 +180,7 @@ final class ReaderModel {
         pane.load(url, fragment: fragment, reveal: reveal)
         if root.map({ !$0.contains(url) }) ?? true { root = url.deletingLastPathComponent() }
         if pane.id == focusedID { focusedFileChanged() }
+        foldedSections = Set(InspectorSection.allCases)
         inspectorChanged()
         Recents.noteOpened(file: url)
         Session.scheduleSave()
@@ -310,13 +322,13 @@ final class ReaderModel {
 
     /// The header's right-column button.
     func toggleInspector() {
-        setInspectorVisible(!inspectorVisible)
+        setInspectorWanted(!inspectorVisible)
     }
 
     /// Shows the column with `section` unfolded and scrolled into view.
     func show(_ section: InspectorSection) {
         if foldedSections.contains(section) { setFolded(section, false) }
-        if !inspectorVisible { setInspectorVisible(true) }
+        if !inspectorVisible { setInspectorWanted(true) }
         reveal(section.rawValue)
     }
 
@@ -325,7 +337,6 @@ final class ReaderModel {
         withAnimation(.easeOut(duration: 0.2)) {
             if folded { foldedSections.insert(section) } else { foldedSections.remove(section) }
         }
-        UserDefaults.standard.set(InspectorSection.string(from: foldedSections), forKey: InspectorSection.foldedKey)
         inspectorChanged()
     }
 
@@ -340,10 +351,10 @@ final class ReaderModel {
         inspectorReveal = InspectorReveal(target: target, serial: (inspectorReveal?.serial ?? 0) + 1)
     }
 
-    private func setInspectorVisible(_ visible: Bool) {
-        withAnimation(.easeOut(duration: 0.22)) { inspectorVisible = visible }
-        UserDefaults.standard.set(visible, forKey: InspectorSection.visibleKey)
-        inspectorChanged()
+    private func setInspectorWanted(_ wanted: Bool) {
+        inspectorWanted = wanted
+        UserDefaults.standard.set(wanted, forKey: InspectorSection.visibleKey)
+        if wanted { makeRoom() } else { updateColumns() }
     }
 
     /// Brings the panes in line with what the column shows: the focused page marks the search matches while the
@@ -431,6 +442,11 @@ final class ReaderModel {
     func annotationClicked(_ id: String, in pane: Pane) {
         focus(pane)
         showNotes(selecting: id)
+    }
+
+    /// The reader has scrolled away from the picked note's passage.
+    func annotationLeft(_ id: String) {
+        if selectedAnnotation == id { selectedAnnotation = nil }
     }
 
     /// The selection's context menu: 高亮 and 添加笔记….
@@ -621,7 +637,12 @@ final class ReaderModel {
     }
 
     func toggleSidebar() {
-        withAnimation(.easeInOut(duration: 0.22)) { sidebarVisible.toggle() }
+        setSidebarWanted(!sidebarVisible)
+    }
+
+    private func setSidebarWanted(_ wanted: Bool) {
+        sidebarWanted = wanted
+        if wanted { makeRoom() } else { updateColumns() }
     }
 
     // MARK: Finding
@@ -660,7 +681,7 @@ final class ReaderModel {
         }
         guard let root = root ?? folder?.url else { return }
         folderSearch = FolderSearch(root: root)
-        if !sidebarVisible { withAnimation(.easeInOut(duration: 0.22)) { sidebarVisible = true } }
+        if !sidebarVisible { setSidebarWanted(true) }
     }
 
     func closeFolderSearch() {
@@ -718,7 +739,36 @@ final class ReaderModel {
         }
     }
 
+    // MARK: Dropping files (ReaderWindow)
+
+    /// `point` is in ReaderView's coordinate space.
+    func dragEntered(_ url: URL?, at point: CGPoint) {
+        isDropTargeted = true
+        dropTarget = url
+        dropZone = nil
+        updateDropZone(at: point)
+    }
+
+    func dragMoved(to point: CGPoint) {
+        updateDropZone(at: point)
+    }
+
+    func dragEnded() {
+        isDropTargeted = false
+        dropTarget = nil
+        dropZone = nil
+        dropPoint = nil
+    }
+
+    func drop(_ urls: [URL], at point: CGPoint) {
+        updateDropZone(at: point)
+        let zone = dropZone
+        dragEnded()
+        handleDrop(urls, zone: zone)
+    }
+
     func updateDropZone(at location: CGPoint) {
+        if dropPoint != location { dropPoint = location }
         guard dropTarget?.isDirectory != true else {
             dropZone = nil
             return
@@ -754,16 +804,64 @@ final class ReaderModel {
         }
     }
 
-    /// Every pane keeps at least its minimum width beside the sidebar and the right column: the window can't be made
-    /// narrower, and grows if it must.
-    func fitMinimumWidth(sidebar: Double, inspector: Double) {
+    // MARK: Window width
+
+    /// The reading area never gets narrower than this.
+    var minReadingWidth: Double { PaneLayout.minReadingWidth(panes: panes.count) }
+
+    /// The side columns' widths, as their edges were last dragged.
+    private var columnWidths: (sidebar: Double, inspector: Double) {
+        let defaults = UserDefaults.standard
+        return (defaults.object(forKey: SidebarView.widthKey) as? Double ?? SidebarView.defaultWidth,
+                defaults.object(forKey: InspectorSection.widthKey) as? Double ?? Inspector.defaultWidth)
+    }
+
+    /// The window or a column was resized: the side columns that fit beside the reading area show. The window's
+    /// own frame decides, not the width SwiftUI lays the view out at, which passes through odd sizes while a window
+    /// is set up.
+    func layoutColumns() {
+        updateColumns()
+    }
+
+    /// The window can't be made narrower than the reading area, and grows when a split needs more room.
+    func fitWindow() {
         guard let window else { return }
-        let needed = panes.count > 1 || inspector > 0 ? sidebar + inspector + Double(panes.count) * PaneLayout.minWidth : 0
-        window.minSize.width = max(520, needed)
-        if window.frame.width < needed {
-            var frame = window.frame
-            frame.size.width = needed
-            window.setFrame(frame, display: true, animate: true)
+        window.minSize.width = minReadingWidth
+        if window.frame.width < minReadingWidth { grow(window, to: minReadingWidth) }
+        updateColumns()
+    }
+
+    private func updateColumns() {
+        let widths = columnWidths
+        let shown = window.map {
+            PaneLayout.columns(width: $0.frame.width, reading: minReadingWidth, sidebar: sidebarWanted ? widths.sidebar : nil,
+                               inspector: inspectorWanted ? widths.inspector : nil)
+        } ?? PaneLayout.Columns(sidebar: sidebarWanted, inspector: inspectorWanted)
+        guard shown.sidebar != sidebarVisible || shown.inspector != inspectorVisible else { return }
+        withAnimation(.easeOut(duration: 0.2)) {
+            sidebarVisible = shown.sidebar
+            inspectorVisible = shown.inspector
         }
+        inspectorChanged()
+    }
+
+    /// A column asked for that doesn't fit: the window grows to make room for it, as far as the screen allows.
+    private func makeRoom() {
+        if let window {
+            let widths = columnWidths
+            let needed = minReadingWidth + (sidebarWanted ? widths.sidebar : 0) + (inspectorWanted ? widths.inspector : 0)
+            if window.frame.width < needed { grow(window, to: needed) }
+        }
+        updateColumns()
+    }
+
+    private func grow(_ window: NSWindow, to width: Double) {
+        var frame = window.frame
+        frame.size.width = width
+        if let screen = window.screen?.visibleFrame {
+            frame.size.width = min(width, screen.width)
+            frame.origin.x = min(frame.minX, screen.maxX - frame.width)
+        }
+        window.setFrame(frame, display: true, animate: true)
     }
 }

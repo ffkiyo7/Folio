@@ -13,6 +13,7 @@
 //   annotate  quote, prefix, suffix, line, color, withNote   a new annotation (annotations.js)
 //   annotations found: [id], missing: [id]                   where the annotations were placed
 //   annotationClicked id
+//   annotationLeft    id          the picked annotation's passage scrolled out of view (watchAnnotation)
 //   copySelection                 the annotation bar's 拷贝, or a mouse selection with 自动拷贝 on
 //   error     message, where      a script error (errors.js)
 

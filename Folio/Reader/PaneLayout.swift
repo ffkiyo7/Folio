@@ -5,8 +5,30 @@ import Foundation
 nonisolated enum PaneLayout {
     static let maxPanes = 4
     static let minWidth: Double = 320
-    /// The part of a pane's width at each side where a drop opens a new pane beside it.
-    static let edgeShare: Double = 0.25
+    /// Where a drop opens a new pane beside a pane: its right half opens one after it, its left quarter one before
+    /// it. The quarter between replaces its file.
+    static let trailingShare: Double = 0.5
+    static let leadingShare: Double = 0.25
+
+    /// The side columns that show beside the reading area.
+    struct Columns: Equatable {
+        var sidebar: Bool
+        var inspector: Bool
+    }
+
+    /// The reading area of a window with `panes` panes is never narrower than this; one pane gets a little more
+    /// than a split pane's minimum.
+    static func minReadingWidth(panes: Int) -> Double {
+        max(Double(max(panes, 1)) * minWidth, 400)
+    }
+
+    /// Which side columns fit in a window `width` wide beside a reading area `reading` wide; nil for a column the
+    /// user has hidden. As the window narrows the right column goes first, then the sidebar.
+    static func columns(width: Double, reading: Double, sidebar: Double?, inspector: Double?) -> Columns {
+        let showsSidebar = sidebar.map { width >= reading + $0 } ?? false
+        let showsInspector = inspector.map { width >= reading + $0 + (sidebar ?? 0) } ?? false
+        return Columns(sidebar: showsSidebar, inspector: showsInspector && (sidebar == nil || showsSidebar))
+    }
 
     enum DropZone: Equatable {
         /// Show the file in the pane at this index.
@@ -49,17 +71,17 @@ nonisolated enum PaneLayout {
         count < maxPanes && total / Double(count + 1) >= minWidth
     }
 
-    /// Where a drop at `x` lands: the outer quarter of a pane opens a new pane on that side, the middle replaces
-    /// the pane's file. Without room for another pane every drop replaces.
+    /// Where a drop at `x` lands: a pane's right half opens a new pane after it, its left quarter one before it,
+    /// and the quarter between replaces the pane's file. Without room for another pane every drop replaces.
     static func zone(at x: Double, widths: [Double], total: Double) -> DropZone {
         let frames = frames(widths, total: total)
         guard !frames.isEmpty else { return .replace(0) }
         let index = frames.firstIndex { x < $0.upperBound } ?? frames.count - 1
         guard canSplit(count: widths.count, total: total) else { return .replace(index) }
         let frame = frames[index]
-        let edge = (frame.upperBound - frame.lowerBound) * edgeShare
-        if x < frame.lowerBound + edge { return .insert(index) }
-        if x > frame.upperBound - edge { return .insert(index + 1) }
+        let width = frame.upperBound - frame.lowerBound
+        if x < frame.lowerBound + width * leadingShare { return .insert(index) }
+        if x >= frame.upperBound - width * trailingShare { return .insert(index + 1) }
         return .replace(index)
     }
 

@@ -120,6 +120,8 @@ final class WebBridge: NSObject, PageMessageHandler, WKNavigationDelegate, WKUID
             pane?.annotationsPlaced(found: found, missing: missing)
         case .annotationClicked(let id):
             if let pane { model?.annotationClicked(id, in: pane) }
+        case .annotationLeft(let id):
+            model?.annotationLeft(id)
         case .copySelection:
             // As ⌘C: the page's copy handler puts rich and plain text on the pasteboard.
             NSApp.sendAction(#selector(NSText.copy(_:)), to: view, from: nil)

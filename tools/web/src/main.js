@@ -9,7 +9,7 @@ import { setAccent, setStyle } from './style.js';
 import { selectionMarkdown, paintSelection } from './selection.js';
 import { listen, setKeys, scrollToOffset } from './input.js';
 import { renderDiff, scrollTop } from './diff.js';
-import { setAnnotations, annotateSelection, scrollToAnnotation } from './annotations.js';
+import { setAnnotations, annotateSelection, scrollToAnnotation, watchAnnotation } from './annotations.js';
 import { setAutoCopy, documentRich } from './copy.js';
 
 listen();
@@ -32,6 +32,7 @@ window.Folio = {
   setAnnotations, //         ({items, numbers}) highlights to place now and after every render
   annotateSelection, //      (color, withNote) -> bool  the selection as an annotation (posts "annotate")
   scrollToAnnotation, //     (id)
+  watchAnnotation, //        (id or null)     posts "annotationLeft" once the picked passage scrolls out of view
   setKeys, //                ({down, up, next, prev, top, bottom})  reading keys, one or two characters each
   setAutoCopy, //            (on)             copy mouse selections at once
   setStale: (on) => document.body.classList.toggle('stale', !!on), // the file is gone: dim the last content

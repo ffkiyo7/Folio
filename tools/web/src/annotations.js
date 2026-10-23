@@ -81,9 +81,17 @@ export const setAnnotations = (p) => {
   applyAnnotations();
 };
 
+// One highlight per color, registered once and refilled on every change: WebKit doesn't always repaint where a
+// replaced highlight was, so a deleted annotation's color would stay on the page.
+let sets = null;
+
 export const applyAnnotations = () => {
   if (!supported()) return;
-  const sets = Object.fromEntries(COLORS.map((c) => [c, new Highlight()]));
+  if (!sets) {
+    sets = Object.fromEntries(COLORS.map((c) => [c, new Highlight()]));
+    for (const c of COLORS) CSS.highlights.set('folio-ann-' + c, sets[c]);
+  }
+  for (const c of COLORS) sets[c].clear();
   placed = new Map();
   const found = [];
   const missing = [];
@@ -102,7 +110,6 @@ export const applyAnnotations = () => {
       found.push({ id: a.id, start: at.start, range: r, color: a.color });
     }
   }
-  for (const c of COLORS) CSS.highlights.set('folio-ann-' + c, sets[c]);
   found.sort((x, y) => x.start - y.start);
   for (const f of found) placed.set(f.id, f.range);
   drawNumbers(found);
@@ -139,6 +146,30 @@ export const scrollToAnnotation = (id) => {
   const rect = r.getBoundingClientRect();
   window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight * 0.3, behavior: 'smooth' });
 };
+
+// The card picked in the notes panel stays picked while the reader is at its passage: once the passage has been
+// on screen and scrolls out of view, Swift is told so and drops the pick.
+let watched = null; // {id, seen}
+
+const checkWatched = () => {
+  const r = watched && placed.get(watched.id);
+  if (!r) return;
+  const rect = r.getBoundingClientRect();
+  if (rect.bottom > 0 && rect.top < window.innerHeight) {
+    watched.seen = true;
+  } else if (watched.seen) {
+    post({ type: 'annotationLeft', id: watched.id });
+    watched = null;
+  }
+};
+
+// (id) from Swift, or null for none.
+export const watchAnnotation = (id) => {
+  watched = id ? { id, seen: false } : null;
+  checkWatched();
+};
+
+window.addEventListener('scroll', checkWatched, { passive: true });
 
 // The selection as an annotation: posts it to Swift, which stores it and sends the list back.
 export const annotateSelection = (color, withNote) => {

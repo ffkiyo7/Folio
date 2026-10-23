@@ -6,7 +6,6 @@ enum InspectorSection: String, CaseIterable, Identifiable {
 
     static let visibleKey = "inspectorVisible"
     static let orderKey = "inspectorOrder"
-    static let foldedKey = "inspectorFolded"
     static let widthKey = "inspectorWidth"
 
     var id: String { rawValue }
@@ -31,14 +30,6 @@ enum InspectorSection: String, CaseIterable, Identifiable {
         return order + allCases.filter { !order.contains($0) }
     }
 
-    static func folded(from saved: String?) -> Set<InspectorSection> {
-        Set((saved ?? "").split(separator: ",").compactMap { InspectorSection(rawValue: String($0)) })
-    }
-
-    static func string(from folded: Set<InspectorSection>) -> String {
-        allCases.filter(folded.contains).map(\.rawValue).joined(separator: ",")
-    }
-
     /// `order` with `section` at `index`, the others keeping their order.
     static func moving(_ section: InspectorSection, to index: Int, in order: [InspectorSection]) -> [InspectorSection] {
         var order = order.filter { $0 != section }
@@ -60,11 +51,14 @@ struct InspectorReveal: Equatable {
 /// past it (EdgeScroller). Its left edge sets its width.
 struct Inspector: View {
     @Bindable var model: ReaderModel
-    @AppStorage(InspectorSection.widthKey) private var width: Double = 300
+    /// The widest the window leaves room for.
+    let limit: Double
+    @AppStorage(InspectorSection.widthKey) private var width: Double = Inspector.defaultWidth
     @State private var frames: [InspectorSection: CGRect] = [:]
     @State private var drag: CardDrag?
 
     static let space = "inspector"
+    static let defaultWidth: Double = 300
     static let widthRange: ClosedRange<Double> = 240...480
 
     struct CardDrag {
@@ -103,7 +97,7 @@ struct Inspector: View {
         .padding(.top, ReaderHeader.height)
         .frame(width: width)
         .background { SidebarMaterial().ignoresSafeArea() }
-        .overlay(alignment: .leading) { InspectorEdge(width: $width) }
+        .overlay(alignment: .leading) { InspectorEdge(width: $width, limit: limit) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("右侧栏")
     }
@@ -133,7 +127,7 @@ struct Inspector: View {
 
     @ViewBuilder private func accessory(_ section: InspectorSection) -> some View {
         switch section {
-        case .search:
+        case .search, .timeline:
             EmptyView()
         case .notes:
             let count = model.focused.annotations.count
@@ -143,8 +137,6 @@ struct Inspector: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-        case .timeline:
-            if let source = model.focused.timeline?.source { TimelineSourceChip(source: source) }
         }
     }
 
@@ -336,6 +328,7 @@ struct InspectorMessage: View {
 /// A hairline between page and column that also resizes the column.
 private struct InspectorEdge: View {
     @Binding var width: Double
+    let limit: Double
     @State private var start: Double?
     @State private var hover = false
 
@@ -359,7 +352,8 @@ private struct InspectorEdge: View {
                             .onChanged { value in
                                 let from = start ?? width
                                 if start == nil { start = from }
-                                width = min(max(from - value.translation.width, Inspector.widthRange.lowerBound), Inspector.widthRange.upperBound)
+                                let range = Inspector.widthRange
+                                width = min(max(from - value.translation.width, range.lowerBound), max(range.lowerBound, min(range.upperBound, limit)))
                             }
                             .onEnded { _ in start = nil }
                     )

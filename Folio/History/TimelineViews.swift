@@ -40,16 +40,6 @@ struct VersionList: View {
     }
 }
 
-/// Where the history comes from, in the card's title row.
-struct TimelineSourceChip: View {
-    let source: Timeline.Source
-
-    var body: some View {
-        Label(source == .git ? "Git" : "本地快照", systemImage: source == .git ? "arrow.triangle.branch" : "clock")
-            .labelStyle(ChipLabelStyle())
-    }
-}
-
 private struct VersionRow: View {
     let version: Timeline.Version
     let selected: Bool
@@ -101,20 +91,6 @@ private struct VersionRow: View {
         .help(version.isCurrent && canPick ? "回到文档" : "")
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : canPick ? .isButton : [])
-    }
-}
-
-private struct ChipLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
-            configuration.icon.font(.system(size: 9, weight: .semibold))
-            configuration.title
-        }
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 8)
-        .frame(height: 20)
-        .background(Capsule().fill(Color(nsColor: Palette.fieldFill)))
     }
 }
 

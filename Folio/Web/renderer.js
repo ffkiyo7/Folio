@@ -759,9 +759,14 @@
     numbers = !!p.numbers;
     applyAnnotations();
   };
+  var sets = null;
   var applyAnnotations = () => {
     if (!supported()) return;
-    const sets = Object.fromEntries(COLORS.map((c) => [c, new Highlight()]));
+    if (!sets) {
+      sets = Object.fromEntries(COLORS.map((c) => [c, new Highlight()]));
+      for (const c of COLORS) CSS.highlights.set("folio-ann-" + c, sets[c]);
+    }
+    for (const c of COLORS) sets[c].clear();
     placed = /* @__PURE__ */ new Map();
     const found = [];
     const missing = [];
@@ -783,7 +788,6 @@
         found.push({ id: a.id, start: at.start, range: r, color: a.color });
       }
     }
-    for (const c of COLORS) CSS.highlights.set("folio-ann-" + c, sets[c]);
     found.sort((x, y) => x.start - y.start);
     for (const f of found) placed.set(f.id, f.range);
     drawNumbers(found);
@@ -816,6 +820,23 @@
     const rect = r.getBoundingClientRect();
     window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight * 0.3, behavior: "smooth" });
   };
+  var watched = null;
+  var checkWatched = () => {
+    const r = watched && placed.get(watched.id);
+    if (!r) return;
+    const rect = r.getBoundingClientRect();
+    if (rect.bottom > 0 && rect.top < window.innerHeight) {
+      watched.seen = true;
+    } else if (watched.seen) {
+      post({ type: "annotationLeft", id: watched.id });
+      watched = null;
+    }
+  };
+  var watchAnnotation = (id) => {
+    watched = id ? { id, seen: false } : null;
+    checkWatched();
+  };
+  window.addEventListener("scroll", checkWatched, { passive: true });
   var annotateSelection = (color, withNote) => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount || !annotatable()) return false;
@@ -1362,6 +1383,8 @@
     //      (color, withNote) -> bool  the selection as an annotation (posts "annotate")
     scrollToAnnotation,
     //     (id)
+    watchAnnotation,
+    //        (id or null)     posts "annotationLeft" once the picked passage scrolls out of view
     setKeys,
     //                ({down, up, next, prev, top, bottom})  reading keys, one or two characters each
     setAutoCopy,

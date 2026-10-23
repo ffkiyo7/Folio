@@ -67,8 +67,8 @@ final class WebViewPool {
     }
 }
 
-/// The reader's web view. Drops pass through to the window (which opens the dropped file) instead of the page,
-/// the context menu is rebuilt by the bridge, and a click makes its pane the window's current one.
+/// The reader's web view. Dropped files go to the window (which opens them) instead of the page, the context menu is
+/// rebuilt by the bridge, and a click makes its pane the window's current one.
 final class ReaderWebView: WKWebView {
     var menuBuilder: ((NSMenu, NSEvent) -> Void)?
     var onActivate: (() -> Void)?
@@ -89,7 +89,40 @@ final class ReaderWebView: WKWebView {
         return became
     }
 
-    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+    // MARK: Drops
+    // AppKit hands a drag over the page to the web view even when it isn't registered for it, and WebKit keeps it,
+    // so the window never sees it. In WebKit's place, files go to the window's handlers (ReaderWindow); nothing
+    // else is taken.
+
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {
+        super.registerForDraggedTypes([.fileURL])
+    }
+
+    private var readerWindow: ReaderWindow? { window as? ReaderWindow }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        readerWindow?.draggingEntered(sender) ?? []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        readerWindow?.draggingUpdated(sender) ?? []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        readerWindow?.draggingExited(sender)
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        readerWindow?.draggingEnded(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        readerWindow?.performDragOperation(sender) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {}
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)

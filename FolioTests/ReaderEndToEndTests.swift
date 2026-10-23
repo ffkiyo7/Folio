@@ -218,8 +218,13 @@ final class ReaderEndToEndTests: XCTestCase {
         let model = openWindow(a)
         await waitRendered(model, "document.body.innerText.includes('alpha')")
 
-        // A file dropped on the right edge of the pane opens beside it and becomes the current pane.
-        model.handleDrop([b], zone: .insert(1))
+        // A file dragged over the right half of the page opens beside it and becomes the current pane.
+        let page = model.focused.web.view
+        let drag = FakeDrag(b, at: NSPoint(x: page.bounds.width * 0.75, y: page.bounds.midY), in: page)
+        XCTAssertEqual(page.draggingEntered(drag), .generic, "taken without the system's + badge")
+        XCTAssertEqual(model.dropZone, .insert(1))
+        XCTAssertTrue(page.performDragOperation(drag))
+        XCTAssertFalse(model.isDropTargeted)
         XCTAssertEqual(model.panes.map { $0.fileURL?.lastPathComponent }, ["a.md", "b.md"])
         XCTAssertEqual(model.fileURL?.lastPathComponent, "b.md")
         await waitRendered(model, "document.body.innerText.includes('beta')")

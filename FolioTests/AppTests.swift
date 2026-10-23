@@ -43,7 +43,18 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(InspectorSection.order(from: "timeline,old,search,timeline"), [.timeline, .search, .notes])
         XCTAssertEqual(InspectorSection.moving(.search, to: 2, in: [.search, .notes, .timeline]), [.notes, .timeline, .search])
         XCTAssertEqual(InspectorSection.moving(.timeline, to: -1, in: [.search, .notes, .timeline]), [.timeline, .search, .notes])
-        XCTAssertEqual(InspectorSection.folded(from: InspectorSection.string(from: [.timeline, .search])), [.search, .timeline])
+    }
+
+    func testOutlineFolding() {
+        let items = [("a", 1), ("b", 2), ("c", 3), ("d", 2), ("e", 1)].map { OutlineItem(id: $0.0, level: $0.1, text: $0.0) }
+        XCTAssertEqual(OutlineFolding.parents(items), ["a", "b"])
+        // A folded heading hides the deeper ones after it, up to the next at its level or above.
+        XCTAssertEqual(OutlineFolding.visible(items, folded: ["b"]).map(\.id), ["a", "b", "d", "e"])
+        XCTAssertEqual(OutlineFolding.visible(items, folded: ["a", "b"]).map(\.id), ["a", "e"])
+        // The current heading, hidden under a folded one, shows as that one.
+        XCTAssertEqual(OutlineFolding.shown(for: "c", in: items, folded: ["a"]), "a")
+        XCTAssertEqual(OutlineFolding.shown(for: "e", in: items, folded: ["a"]), "e")
+        XCTAssertEqual(OutlineFolding.shown(for: "c", in: items, folded: []), "c")
     }
 
     func testKeyCombo() {

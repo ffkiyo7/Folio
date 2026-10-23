@@ -137,10 +137,9 @@ private struct NoteCard: View {
             .foregroundStyle(.secondary)
             .frame(height: 16)
 
-            Text(annotation.quote)
+            ExpandableText(text: annotation.quote, lineLimit: 3)
                 .font(.system(size: 12))
                 .foregroundStyle(lost ? .secondary : .primary)
-                .lineLimit(3)
                 .padding(.leading, 9)
                 .overlay(alignment: .leading) {
                     Capsule().fill(annotation.color.swiftUIColor).frame(width: 3)
@@ -235,5 +234,39 @@ private struct NoteCard: View {
         guard model.editingAnnotation == annotation.id else { return }
         model.editingAnnotation = nil
         DispatchQueue.main.async { editing = true }
+    }
+}
+
+/// A passage cut to `lineLimit` lines, with 展开全文 under it when it doesn't fit and 收起 once it is open.
+private struct ExpandableText: View {
+    let text: String
+    let lineLimit: Int
+    @State private var expanded = false
+    @State private var cutHeight: Double = 0
+    @State private var fullHeight: Double = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(text)
+                .lineLimit(expanded ? nil : lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: Double.self) { $0.size.height } action: { if !expanded { cutHeight = $0 } }
+                // The whole text at the same width, to tell whether the cut one leaves anything out.
+                .background(alignment: .topLeading) {
+                    Text(text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .hidden()
+                        .onGeometryChange(for: Double.self) { $0.size.height } action: { fullHeight = $0 }
+                }
+            if fullHeight > cutHeight + 1 {
+                Button(expanded ? "收起" : "展开全文") {
+                    withAnimation(.easeOut(duration: 0.18)) { expanded.toggle() }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.tint)
+            }
+        }
     }
 }

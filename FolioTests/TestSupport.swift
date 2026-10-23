@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import XCTest
 @testable import Folio
 
@@ -62,7 +62,7 @@ func waitUntil(_ what: String = "condition", timeout: TimeInterval = 5, _ condit
 /// from its defaults and puts the user's own layout back afterwards.
 @MainActor
 final class SavedInspectorLayout {
-    private static let keys = [InspectorSection.visibleKey, InspectorSection.orderKey, InspectorSection.foldedKey]
+    private static let keys = [InspectorSection.visibleKey, InspectorSection.orderKey]
     private let saved: [String: Any]
 
     init() {
@@ -74,4 +74,39 @@ final class SavedInspectorLayout {
     func restore() {
         for key in Self.keys { UserDefaults.standard.set(saved[key], forKey: key) }
     }
+}
+
+/// A file dragged from another app (Finder, say) to a point in a window, for the drag methods of a drop target.
+nonisolated final class FakeDrag: NSObject, NSDraggingInfo, @unchecked Sendable {
+    let draggingPasteboard: NSPasteboard
+    let draggingLocation: NSPoint
+    private let target: NSWindow
+
+    /// `point` is in `view`'s coordinates.
+    @MainActor init(_ url: URL, at point: NSPoint, in view: NSView) {
+        target = view.window!
+        draggingLocation = view.convert(point, to: nil)
+        let board = NSPasteboard(name: NSPasteboard.Name("FolioTests-\(UUID().uuidString)"))
+        board.clearContents()
+        board.writeObjects([url as NSURL])
+        draggingPasteboard = board
+    }
+
+    deinit { draggingPasteboard.releaseGlobally() }
+
+    var draggingDestinationWindow: NSWindow? { target }
+    var draggingSourceOperationMask: NSDragOperation { [.copy, .link, .generic] }
+    var draggedImageLocation: NSPoint { draggingLocation }
+    var draggedImage: NSImage? { nil }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    var draggingFormation: NSDraggingFormation = .default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?,
+                                classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+                                using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    func resetSpringLoading() {}
 }

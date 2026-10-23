@@ -83,7 +83,9 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         self.model = model
         let hosting = NSHostingController(rootView: ReaderView(model: model))
         hosting.sceneBridgingOptions = [.title]
-        let window = NSWindow(contentViewController: hosting)
+        let window = ReaderWindow(contentViewController: hosting)
+        window.model = model
+        window.registerForDraggedTypes([.fileURL])
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.titleVisibility = .hidden
         // No toolbar: the sidebar runs to the top edge and the header row (ReaderHeader) takes the title bar's place.
@@ -94,13 +96,14 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         window.isMovable = false
         window.tabbingIdentifier = "FolioReader"
         window.setContentSize(NSSize(width: 1200, height: 780))
-        window.minSize = NSSize(width: 520, height: 360)
+        window.minSize = NSSize(width: PaneLayout.minReadingWidth(panes: 1), height: 360)
         window.isReleasedWhenClosed = false
         window.title = model.title
         window.representedURL = model.fileURL
         super.init(window: window)
         window.delegate = self
         model.window = window
+        model.layoutColumns()
     }
 
     @available(*, unavailable)
@@ -111,11 +114,63 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         Session.scheduleSave()
     }
 
+    func windowDidResize(_ notification: Notification) { model.layoutColumns() }
     func windowDidMove(_ notification: Notification) { Session.scheduleSave() }
     func windowDidMiniaturize(_ notification: Notification) { Session.scheduleSave() }
     func windowDidEndLiveResize(_ notification: Notification) { Session.scheduleSave() }
 
     func windowWillClose(_ notification: Notification) {
         WindowManager.shared.closed(self)
+    }
+}
+
+/// A reading window takes dropped files itself (DragDrop board): none of its views is a drop target, so a drag over
+/// the sidebar, the page or the right column comes here (SwiftUI's onDrop would only see drags over its own
+/// drawing, never over the web views). A file's drop point decides whether it replaces a pane's file or opens a new
+/// pane beside it (PaneLayout.zone); folders open in a new window. Taken as a generic drop where the source allows
+/// one, so the system draws no green + badge on the pointer and ReaderView draws one in the accent color.
+final class ReaderWindow: NSWindow, NSDraggingDestination {
+    weak var model: ReaderModel?
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let urls = Self.urls(sender)
+        guard !urls.isEmpty, let model else { return [] }
+        model.dragEntered(urls.first, at: point(sender))
+        return operation(sender)
+    }
+
+    func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let model, model.isDropTargeted else { return [] }
+        model.dragMoved(to: point(sender))
+        return operation(sender)
+    }
+
+    func draggingExited(_ sender: NSDraggingInfo?) {
+        model?.dragEnded()
+    }
+
+    func draggingEnded(_ sender: NSDraggingInfo) {
+        if model?.isDropTargeted == true { model?.dragEnded() }
+    }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = Self.urls(sender)
+        guard !urls.isEmpty, let model else { return false }
+        model.drop(urls, at: point(sender))
+        return true
+    }
+
+    private static func urls(_ sender: NSDraggingInfo) -> [URL] {
+        sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    /// The pointer in ReaderView's coordinate space: from the window's top left, as the content runs under the title bar.
+    private func point(_ sender: NSDraggingInfo) -> CGPoint {
+        let location = sender.draggingLocation
+        return CGPoint(x: location.x, y: (contentView?.bounds.height ?? frame.height) - location.y)
+    }
+
+    private func operation(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingSourceOperationMask.contains(.generic) ? .generic : .copy
     }
 }
