@@ -133,14 +133,81 @@ enum ExternalEditor {
 enum FileIcons {
     private static var cache: [String: NSImage] = [:]
 
-    /// The system's icon for the file's type, the same one Finder and QSpace Pro show.
-    static func icon(for url: URL) -> NSImage {
+    /// The file's format icon, `size` points square. For the formats Folio reads, drawn the way macOS draws a
+    /// type's icon (a blank page, the format's glyph, its extension below): with Folio as their default app the
+    /// system only has the plain-text page for them, since Folio declares no document icons. Other files, plain
+    /// text included, get the system's icon, the one Finder shows.
+    static func icon(for url: URL, size: CGFloat) -> NSImage {
         let ext = url.pathExtension.lowercased()
-        if let image = cache[ext] { return image }
-        let type = UTType(filenameExtension: ext) ?? .plainText
-        let image = NSWorkspace.shared.icon(for: ext.isEmpty ? .plainText : type)
-        cache[ext] = image
+        guard let glyph = glyph(for: url) else {
+            if let image = cache[ext] { return image }
+            let image = NSWorkspace.shared.icon(for: ext.isEmpty ? .plainText : UTType(filenameExtension: ext) ?? .plainText)
+            cache[ext] = image
+            return image
+        }
+        let key = "\(glyph.symbol)|\(ext)|\(size)"
+        if let image = cache[key] { return image }
+        let image = drawn(glyph, label: ext.uppercased(), size: size)
+        cache[key] = image
         return image
+    }
+
+    private struct Glyph {
+        let symbol: String
+        var color = NSColor(white: 0.5, alpha: 1)
+    }
+
+    /// Formats whose system icon is already their own (CoreTypes, or the app that shows them).
+    private static let systemIcons: Set<String> = [
+        "csv", "tsv", "plist", "entitlements", "html", "htm", "xhtml", "svg", "xib", "storyboard"
+    ]
+
+    private static func glyph(for url: URL) -> Glyph? {
+        switch FileKind(url: url) {
+        case .text: return nil
+        case .markdown: return Glyph(symbol: "number")
+        case .log: return Glyph(symbol: "list.bullet.rectangle")
+        case .code(let language, _):
+            guard !systemIcons.contains(url.pathExtension.lowercased()) else { return nil }
+            switch language {
+            case "swift": return Glyph(symbol: "swift", color: NSColor(srgbRed: 0.94, green: 0.32, blue: 0.22, alpha: 1))
+            case "json": return Glyph(symbol: "curlybraces")
+            case "yaml", "ini", "properties": return Glyph(symbol: "list.bullet.indent")
+            case "bash", "powershell", "dos": return Glyph(symbol: "terminal")
+            default: return Glyph(symbol: "chevron.left.forwardslash.chevron.right")
+            }
+        }
+    }
+
+    /// Below 24 points the extension couldn't be read, so the glyph takes its room.
+    private static func drawn(_ glyph: Glyph, label: String, size: CGFloat) -> NSImage {
+        let page = NSWorkspace.shared.icon(for: .data)
+        let labelled = size >= 24 && !label.isEmpty
+        return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            page.draw(in: rect)
+            let side = rect.width * (labelled ? 0.34 : 0.46)
+            let config = NSImage.SymbolConfiguration(pointSize: side, weight: labelled ? .regular : .semibold)
+                .applying(.init(paletteColors: [labelled ? glyph.color : glyph.color.blended(withFraction: 0.15, of: .black) ?? glyph.color]))
+            if let symbol = NSImage(systemSymbolName: glyph.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+                let scale = side / max(symbol.size.width, symbol.size.height)
+                let w = symbol.size.width * scale, h = symbol.size.height * scale
+                let centerY = rect.minY + rect.height * (labelled ? 0.55 : 0.46)
+                symbol.draw(in: NSRect(x: rect.midX - w / 2, y: centerY - h / 2, width: w, height: h))
+            }
+            if labelled {
+                let text = label as NSString
+                var fontSize = rect.width * 0.13
+                var attributes: [NSAttributedString.Key: Any] = [:]
+                repeat {
+                    attributes = [.font: NSFont.systemFont(ofSize: fontSize, weight: .medium),
+                                  .foregroundColor: NSColor(white: 0.55, alpha: 1)]
+                    fontSize -= 0.5
+                } while text.size(withAttributes: attributes).width > rect.width * 0.56 && fontSize > 4
+                let textSize = text.size(withAttributes: attributes)
+                text.draw(at: NSPoint(x: rect.midX - textSize.width / 2, y: rect.minY + rect.height * 0.17), withAttributes: attributes)
+            }
+            return true
+        }
     }
 }
 

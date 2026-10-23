@@ -195,14 +195,30 @@ private struct AppearanceSettings: View {
                     Text("文档强调色")
                     Text("文档里的链接、搜索高亮和选中文字")
                 }
-                LabeledContent("窗口透明度") {
+                LabeledContent {
                     HStack {
                         Slider(value: $opacity, in: 40...100, step: 5)
                             .frame(width: 180)
+                            .accessibilityLabel("阅读区透明度")
                         Text("\(Int(opacity))%")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                             .frame(width: 40, alignment: .trailing)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("阅读区透明度")
+                        // Only while the value differs from the default.
+                        if opacity != 100 {
+                            Button { opacity = 100 } label: {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("恢复默认（100%）")
+                            .accessibilityLabel("恢复默认透明度")
+                        }
                     }
                 }
             }

@@ -52,8 +52,6 @@ struct WelcomeView: View {
             intro
                 .frame(width: 360)
             recentList
-                .padding(8)
-                .padding(.leading, -8)
         }
         .frame(width: 780, height: 500)
         .background(Color(nsColor: Palette.documentBackground))
@@ -146,7 +144,14 @@ struct WelcomeView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        // A flush panel on the sidebar material, like the reading window's sidebar.
+        .background { SidebarMaterial().ignoresSafeArea() }
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(Color(nsColor: Palette.separator))
+                .frame(width: 0.5)
+                .ignoresSafeArea()
+        }
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.downArrow) { move(1); return .handled }
@@ -170,7 +175,7 @@ private struct RecentRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(nsImage: FileIcons.icon(for: file.url))
+            Image(nsImage: FileIcons.icon(for: file.url, size: 28))
                 .resizable()
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {

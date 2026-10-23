@@ -127,7 +127,7 @@ private struct PaneTitle: View {
     var body: some View {
         HStack(spacing: 6) {
             if let url = pane.fileURL {
-                Image(nsImage: FileIcons.icon(for: url))
+                Image(nsImage: FileIcons.icon(for: url, size: 14))
                     .resizable()
                     .frame(width: 14, height: 14)
             }

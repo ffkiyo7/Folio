@@ -138,7 +138,7 @@ private struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(nsImage: FileIcons.icon(for: file.url))
+            Image(nsImage: FileIcons.icon(for: file.url, size: 16))
                 .resizable()
                 .frame(width: 16, height: 16)
                 .frame(width: 18)
@@ -254,7 +254,7 @@ final class FileDrag: NSObject, NSDraggingSource {
     /// The file's icon and name on a capsule.
     private static func chip(for url: URL, appearance: NSAppearance, scale: Double) -> NSImage {
         let label = HStack(spacing: 6) {
-            Image(nsImage: FileIcons.icon(for: url))
+            Image(nsImage: FileIcons.icon(for: url, size: 16))
                 .resizable()
                 .frame(width: 16, height: 16)
             Text(url.lastPathComponent)

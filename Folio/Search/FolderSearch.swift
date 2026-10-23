@@ -170,7 +170,7 @@ struct FolderSearchView: View {
 
     private func groupHeader(_ group: FolderSearch.Group) -> some View {
         HStack(spacing: 6) {
-            Image(nsImage: FileIcons.icon(for: group.url))
+            Image(nsImage: FileIcons.icon(for: group.url, size: 16))
                 .resizable()
                 .frame(width: 16, height: 16)
             Text(group.path)
