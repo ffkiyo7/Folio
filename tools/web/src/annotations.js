@@ -4,6 +4,7 @@
 import { post } from './bridge.js';
 import { root, S } from './state.js';
 import { describe, locate, trim } from './anchor.js';
+import { commentSelection } from './comments.js';
 
 const COLORS = ['yellow', 'green', 'blue', 'pink'];
 const LABEL = { yellow: '黄色高亮', green: '绿色高亮', blue: '蓝色高亮', pink: '粉色高亮' };
@@ -192,13 +193,15 @@ export const annotateSelection = (color, withNote) => {
   return true;
 };
 
-// The bar above a mouse selection: four colors, 添加笔记, 拷贝.
+// The bar above a mouse selection: four colors, 笔记, 评论 (Markdown), 拷贝.
 const bar = document.createElement('div');
 bar.id = 'ann-bar';
 bar.hidden = true;
 bar.setAttribute('role', 'toolbar');
 bar.innerHTML = COLORS.map((c) => `<button class="sw ${c}" data-color="${c}" aria-label="${LABEL[c]}" title="${LABEL[c]}"></button>`).join('')
-  + '<span class="sep"></span><button class="act" data-act="note">添加笔记</button><button class="act" data-act="copy">拷贝</button>';
+  + '<span class="sep"></span><button class="act" data-act="note">笔记</button>'
+  + '<button class="act chip" data-act="comment"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20l1.1-4.2A7.5 7.5 0 1 1 20 12.5Z"></path></svg>评论</button>'
+  + '<button class="act" data-act="copy">拷贝</button>';
 document.body.appendChild(bar);
 
 const hideBar = () => { bar.hidden = true; };
@@ -209,6 +212,7 @@ const showBar = () => {
   const r = sel.getRangeAt(0);
   if (!root.contains(r.commonAncestorContainer)) return hideBar();
   const rect = r.getBoundingClientRect();
+  bar.querySelector('[data-act="comment"]').hidden = S.kind !== 'markdown' || !!S.view;
   bar.hidden = false;
   const w = bar.offsetWidth;
   const x = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), window.innerWidth - w - 8);
@@ -223,6 +227,7 @@ bar.addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.color) annotateSelection(b.dataset.color, false);
   else if (b.dataset.act === 'note') annotateSelection('yellow', true);
+  else if (b.dataset.act === 'comment') commentSelection();
   else if (b.dataset.act === 'copy') post({ type: 'copySelection' });
   hideBar();
 });

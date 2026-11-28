@@ -15,6 +15,9 @@
 //   annotationClicked id
 //   annotationLeft    id          the picked annotation's passage scrolled out of view (watchAnnotation)
 //   copySelection                 the annotation bar's 拷贝, or a mouse selection with 自动拷贝 on
+//   comment   line, quote, x, y, w, h   a new comment on the selection (comments.js); the rect is the selection's
+//   commentClicked id             a comment's bubble or underline
+//   commentsPlaced missing: [id]  threads whose quote isn't in their block any more
 //   error     message, where      a script error (errors.js)
 
 export const V = window.FolioVendor;

@@ -1,11 +1,11 @@
 # Folio
 
-A native macOS reader for anything Notepad would open: double-click a `.md`, `.txt`, `.log`, `.json` or other text file and it opens instantly. Read-only by design.
+A native macOS reader for anything Notepad would open: double-click a `.md`, `.txt`, `.log`, `.json` or other text file and it opens instantly. Reading first, with light editing for Markdown and plain text (`docs/editing-spec.md`).
 
 ## Scope
 
 - Native SwiftUI app, cold start under half a second; can be set as the default app per file family (Markdown / plain text and logs / code and config)
-- Markdown: GitHub-flavored rendering (markdown-it), code highlighting, math; ⌘U shows the source
+- Markdown: GitHub-flavored rendering (markdown-it), code highlighting, math
 - Code and config: syntax highlighting with line numbers, no soft wrap
 - Logs: open at the end and follow new lines; scrolling up pauses following
 - Plain text: soft-wrapped body font; encoding detection including GBK / GB18030
@@ -17,14 +17,19 @@ A native macOS reader for anything Notepad would open: double-click a `.md`, `.t
 - Context menus for selected text, blank area, links and sidebar files
 - Split view: up to four files side by side in one window (the sidebar stays on the left); drag a file from the sidebar or Finder to an edge of a pane, or use "在分屏中打开"
 - Every menu command and the reading keys can be rebound in Settings › 快捷键
-- Not an editor: ⌘E opens the file in an external editor
+- Light editing (⌘U or the pencil): Markdown and plain text swap to a monospaced source view in place, with syntax colors, line numbers, list continuation, ⌘B / ⌘I / ⌘K, ⌘-click on paths and links, and files dropped in as relative links. ⌘S writes back the file's own encoding, BOM and line breaks, through symlinks; unsaved buffers are kept as drafts and offered back after a crash
+- Editing alongside agents: a change on disk is taken over when nothing is unsaved, merged when it touches other lines (one undo step, lines tinted for two seconds), and shown as a conflict otherwise; saving never writes over a version it hasn't seen. Change marks beside the line numbers compare with git HEAD
+- Editing extras: `](` completes repository paths (`#` their heading anchors, ``` code languages), resting on a link previews the file, tables move by Tab and line up when the caret leaves, formatted text pastes as Markdown, a click on a change bar puts back just that change, headings / code blocks / comment blocks / front matter fold, and 专注模式 / 打字机滚动 in the View menu
+- Comments that agents can read: select text and press 评论 (⇧⌘M) to write a `<!-- kani #id open … -->` block into the file after that paragraph. The page underlines the quote with a reply-count bubble; the right column's 评论 card has replies, ✓ (archived out of the file), 确认 / 重新打开 for ones an agent marked done, unread dots, and blocks an agent deleted to restore. "在仓库里添加评论约定…" appends the convention to the repository's AGENTS.md after showing it
+- Code and logs stay read-only; ⌘E opens any file in an external editor
 - Not planned: Quick Look extension
 
 ### Opening
 
 - Drop files or folders on a window or on the Dock icon to open them
 - Drag a file out of the sidebar into another app: text fields get its absolute path, file targets get the file
-- Command line: `folio .` opens the current folder, `folio <file>` opens a file (installed from Settings)
+- Command line: `folio .` opens the current folder, `folio <file>` opens a file (installed from Settings); `folio comments list|reply|resolve` lists and answers comments across a repository without opening a window (the app's executable in `--cli` mode)
+- 打开路径… (⇧⌘O, or `/` / `~` in ⌘P): any path, relative ones from the window's folder, Tab-completed, hidden folders included; 打开最近使用的文件 labels files in git worktrees with the worktree's name. Opening a file in a worktree inside the window's repository makes ⌘P and ⇧⌘F search that worktree; open panels remember 显示隐藏文件; an open dotfile is listed in the sidebar
 - Global shortcut (default ⌥Space) brings up a panel of recently opened folders from any app
 - Session restore: relaunching returns to the last windows, files, scroll positions and split panes; Settings › 通用 › 启动 can show the welcome window instead
 
@@ -98,7 +103,7 @@ tools/package.sh   Release build, zipped
 5. Reading extras: timeline, compare, annotations, frontmatter date line. Boards: Timeline, Compare, Annotate.
 6. Performance pass on 10 MB files, rich-text copy, signing and release.
 
-Milestones 1–6 are done, plus split view, rebindable shortcuts, auto-copy and the startup choice (see `docs/feature-plan.md`). Not done: checking every board against the running app in light and dark.
+Milestones 1–6 are done, plus split view, rebindable shortcuts, auto-copy and the startup choice (see `docs/feature-plan.md`). The editing spec's M1–M6 are in (progress in `docs/editing-spec.md` §7). Not done: checking every board against the running app in light and dark, and the hands-on checks the spec marks 🧑.
 
 Each milestone ends with the app runnable and checked against its boards in both light and dark.
 
@@ -140,7 +145,7 @@ Glass backgrounds, shadows and highlight colors are in each board's `renderVals(
 
 - Menus, toolbar, search field, sidebar, buttons and popovers use the system Liquid Glass material (SwiftUI `.glassEffect()` / native controls). The prototype only fakes it with blur; refraction is expected to come from the real implementation.
 - No inline keyboard hints in the product UI (e.g. "↑↓ 选择 · ↩ 跳转 · esc 关闭"). Shortcuts live in menus, as macOS does.
-- File-updated notice: the path line under the title swaps to "● 刚刚更新" for a few seconds, no floating toast. Copy confirmations ("✓ 已拷贝路径") use the same slot.
+- File-updated notice: the path line under the title swaps to "● 刚刚更新" for a few seconds, no floating toast. Copy confirmations ("✓ 已拷贝路径"), "✓ 已保存" and "● 已合并外部改动" use the same slot, and hovering it shows word, character and reading-time counts. The editor has no toolbar or status bar.
 - Search field: the result count sits in a small accent capsule inside the field (grey "0" when nothing matches); close is a separate glass circle button next to the field. Search fields have no clear "×" inside them (Esc clears); in the document search it would duplicate the close button.
 - Sidebar folder section is headed by a folder icon and the folder name; clicking it copies the folder's absolute path and briefly shows "✓ 已拷贝文件夹路径".
 - Below it, the sidebar lists every openable file in the folder, newest change first, with relative times. There is no fixed "recent N": how many rows show depends only on the height the section gets, and the rest scroll. Dotfiles are hidden. Each row shows the file's type icon from the system (`NSWorkspace.shared.icon(for: UTType)`), the same one QSpace Pro and Finder show; the prototype stands in with colored per-type page icons.
@@ -158,9 +163,10 @@ Glass backgrounds, shadows and highlight colors are in each board's `renderVals(
 - The timeline lists versions without changing the page; picking one shows its diff, which shows both line numbers, +/− counts in the header, and a 合并/并排 switch. A chip says whether the history comes from Git or local snapshots. Snapshots are taken when Folio sees the file change and live in its own data folder.
 - Side-by-side compare aligns the two files; changed lines are tinted yellow, added green, removed red, and the missing side is hatched. "标出差异" turns the tint and padding off to just read two files next to each other.
 - Annotations: selecting text shows a small toolbar (four highlight colors, 添加笔记, 拷贝). The notes are a card in the right column; their entries are in document order and numbered like small badges after the highlights. The board puts each note beside its line in the margin; a list was chosen so notes stay readable in narrow split panes.
-- Header: 查找 · 批注 · 时间线 · ⋯. The ⋯ menu holds 在编辑器中打开 (⌘E still works from the menu bar), 共享…, 在分屏中打开…, 与…对比…, 显示源码 and 设置…. No permanent gear button: Settings is also in the welcome window and at the end of the blank-area context menu.
+- Header: the pencil (Markdown and plain text only, accent-tinted while editing), the right column's button, and ⋯. The ⋯ menu holds 在编辑器中打开 (⌘E still works from the menu bar), 共享…, 在分屏中打开…, 与…对比… and 设置…. No permanent gear button: Settings is also in the welcome window and at the end of the blank-area context menu.
 - Split panes: each pane has a small title row (file name, × on hover) once there are two; the focused one's is in the accent color. Files already open in another pane get a dot in the sidebar.
 - Settings tabs: 通用 (启动时显示, default apps, command line, reading, file updates), 外观, 快捷键 (every command, grouped, with ↺ per row and 全部恢复默认).
+- Comments live in the file as HTML comments (`docs/editing-spec.md` §4.2, option A), so any agent reading the file sees them; Folio's own data folder only keeps what was archived and what has been read. One parser and writer (`KaniFormat`) serves the app and `folio comments`. The page gets the parsed threads (`setComments`) and only places anchors, underlines and bubbles; the kani blocks render as hidden anchors, and one left unclosed shows as raw text instead of swallowing the rest of the file. The discussions are in the right column's 评论 card rather than margin cards beside the text, for the same reason as notes: they stay readable in narrow split panes.
 - Spec only, no screen: the CLI itself, session restore, `j`/`k`/`[`/`]`/`gg`/`G`, virtualized rendering for large files, rich-text copy formats.
 
 ## Development

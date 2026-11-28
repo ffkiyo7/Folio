@@ -1,5 +1,6 @@
 // The selection: painted on the text only, and copied as its Markdown source.
 import { S, splitLines } from './state.js';
+import { stripKani } from './kani.js';
 
 const blockOf = (node) => {
   const el = node.nodeType === 1 ? node : node.parentElement;
@@ -18,7 +19,7 @@ export const selectionMarkdown = () => {
   if (a === b && sel.toString().trim() !== a.textContent.trim()) return sel.toString();
   const from = Number(a.dataset.line);
   const to = Math.max(Number(a.dataset.lineEnd), Number(b.dataset.lineEnd));
-  return splitLines(S.text).slice(from, to).join('\n').replace(/\n+$/, '');
+  return stripKani(splitLines(S.text).slice(from, to).join('\n'));
 };
 
 // The native selection is transparent (style.css); this highlight paints the same range on the text only.

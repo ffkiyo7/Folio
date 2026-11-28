@@ -92,11 +92,12 @@ final class LauncherPanel: NSPanel {
 
     private func openOther() {
         orderOut(nil)
-        let panel = NSOpenPanel()
+        let panel = OpenPanels.make()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.prompt = "打开"
         panel.begin { response in
+            OpenPanels.remember(panel)
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { WindowManager.shared.open([url]) }
         }

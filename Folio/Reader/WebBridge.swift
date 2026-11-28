@@ -122,6 +122,14 @@ final class WebBridge: NSObject, PageMessageHandler, WKNavigationDelegate, WKUID
             if let pane { model?.annotationClicked(id, in: pane) }
         case .annotationLeft(let id):
             model?.annotationLeft(id)
+        case .comment(let line, let quote, let rect):
+            pane?.activate()
+            pane?.composeComment(line: line, quote: quote, rect: rect)
+        case .commentClicked(let id):
+            pane?.activate()
+            pane?.comments.show(id)
+        case .commentsPlaced(let missing):
+            pane?.comments.placed(missing: missing)
         case .copySelection:
             // As ⌘C: the page's copy handler puts rich and plain text on the pasteboard.
             NSApp.sendAction(#selector(NSText.copy(_:)), to: view, from: nil)

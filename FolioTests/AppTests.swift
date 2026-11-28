@@ -39,8 +39,8 @@ final class AppTests: XCTestCase {
 
     func testInspectorLayout() {
         // A saved order keeps its sections; ones it lacks (added in a later version) go last; unknown ones are dropped.
-        XCTAssertEqual(InspectorSection.order(from: nil), [.search, .notes, .timeline])
-        XCTAssertEqual(InspectorSection.order(from: "timeline,old,search,timeline"), [.timeline, .search, .notes])
+        XCTAssertEqual(InspectorSection.order(from: nil), [.search, .comments, .notes, .timeline])
+        XCTAssertEqual(InspectorSection.order(from: "timeline,old,search,timeline"), [.timeline, .search, .comments, .notes])
         XCTAssertEqual(InspectorSection.moving(.search, to: 2, in: [.search, .notes, .timeline]), [.notes, .timeline, .search])
         XCTAssertEqual(InspectorSection.moving(.timeline, to: -1, in: [.search, .notes, .timeline]), [.timeline, .search, .notes])
     }

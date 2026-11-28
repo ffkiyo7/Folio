@@ -12,7 +12,7 @@ struct TitleButton: View {
         Button(action: showMenu) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .bold))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: 260, alignment: .leading)
@@ -43,8 +43,11 @@ struct TitleButton: View {
 
 private struct NoticeLine: View {
     let model: ReaderModel
+    /// Word counts while the pointer is over the line (docs/editing-spec.md §1.1).
+    @State private var counts: String?
 
     var body: some View {
+        let path = model.notice == .path
         ZStack(alignment: .leading) {
             HStack(spacing: 0) {
                 Text(model.subtitlePlace)
@@ -54,7 +57,24 @@ private struct NoticeLine: View {
                 }
             }
             .foregroundStyle(.secondary)
-            .opacity(model.notice == .path ? 1 : 0)
+            .opacity(path && counts == nil ? 1 : 0)
+            Text(counts ?? "")
+                .foregroundStyle(.secondary)
+                .opacity(path && counts != nil ? 1 : 0)
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.tint)
+                Text("已保存")
+            }
+            .opacity(model.notice == .saved ? 1 : 0)
+            .offset(y: model.notice == .saved ? 0 : 4)
+            HStack(spacing: 5) {
+                Circle().fill(Color(nsColor: Palette.agentChange)).frame(width: 6, height: 6)
+                Text("已合并外部改动")
+            }
+            .opacity(model.notice == .merged ? 1 : 0)
+            .offset(y: model.notice == .merged ? 0 : 4)
             HStack(spacing: 5) {
                 Circle().fill(.tint).frame(width: 6, height: 6)
                 Text("刚刚更新")
@@ -76,6 +96,8 @@ private struct NoticeLine: View {
         .frame(maxWidth: 260, alignment: .leading)
         .frame(height: 14, alignment: .leading)
         .animation(.easeInOut(duration: 0.26), value: model.notice)
+        .animation(.easeInOut(duration: 0.18), value: counts)
+        .onHover { inside in counts = inside ? model.countsLine : nil }
     }
 }
 

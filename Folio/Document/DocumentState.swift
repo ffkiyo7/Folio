@@ -26,6 +26,10 @@ final class DocumentState {
         case stale(Bool)
         /// Empty, binary or unreadable: nothing for the page to show.
         case cleared
+        /// What Folio itself just saved came back from disk: nothing changed.
+        case ownWrite
+        /// With 自动刷新 off: the file changed on disk and waits for ⌘R (or the editor's 合并).
+        case changedUnread
     }
 
     let url: URL
@@ -40,6 +44,10 @@ final class DocumentState {
     private(set) var modified: Date?
     /// The text last read.
     @ObservationIgnored private(set) var text = ""
+    /// How the text was stored (encoding, BOM, line breaks), so saving writes it back the same way.
+    @ObservationIgnored private(set) var format = TextFormat.plain
+    /// The hash of what the editor last wrote: the watcher's echo of that save is not a change from outside.
+    @ObservationIgnored var ownWrite: String?
 
     @ObservationIgnored var onChange: ((Change) -> Void)?
     @ObservationIgnored private var encoding: String.Encoding = .utf8
@@ -80,6 +88,14 @@ final class DocumentState {
         load(external: false)
     }
 
+    /// Folio itself just wrote `buffer` (a comment from the page): it is the text now, and the watcher's echo of
+    /// it is no change.
+    func adopt(_ buffer: String, hash: String) {
+        text = format.lineEnding == .lf ? buffer : buffer.replacingOccurrences(of: "\n", with: format.lineEnding.rawValue)
+        ownWrite = hash
+        if content == .empty && !buffer.isEmpty { content = .text }
+    }
+
     /// Something in the folder changed: a file that was gone may be back (moved back, or recreated after a delete).
     func folderChanged() {
         guard gone, FileManager.default.fileExists(atPath: url.path) else { return }
@@ -102,13 +118,33 @@ final class DocumentState {
 
     private func scheduleReload() {
         // With automatic refresh off, the change waits for ⌘R.
-        guard Prefs.autoReload else { return }
+        guard Prefs.autoReload else {
+            if let ownWrite { checkOwnWrite(ownWrite) } else { onChange?(.changedUnread) }
+            return
+        }
         reloadWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.load(external: true) }
         }
         reloadWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+    }
+
+    /// With 自动刷新 off, a change right after a save is looked at anyway: it is most likely the save itself.
+    private func checkOwnWrite(_ hash: String) {
+        let url = url
+        Task {
+            let loaded = await Task.detached(priority: .userInitiated) { TextLoader.load(url, forceText: false) }.value
+            if case .text(let t) = loaded, textHash(t.text) == hash {
+                ownWrite = nil
+                text = t.text
+                format = TextFormat(t)
+                byteCount = t.data.count
+                onChange?(.ownWrite)
+            } else {
+                onChange?(.changedUnread)
+            }
+        }
     }
 
     private func markGone() {
@@ -163,8 +199,18 @@ final class DocumentState {
             byteCount = loaded.data.count
             modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             encoding = loaded.encoding
+            format = TextFormat(loaded)
             tail = Data(loaded.data.suffix(TextLoader.tailSize))
-            if loaded.text == text && content == .text { return }
+            if loaded.text == text && content == .text {
+                ownWrite = nil
+                return
+            }
+            if let ownWrite, content == .text, textHash(loaded.text) == ownWrite {
+                self.ownWrite = nil
+                text = loaded.text
+                onChange?(.ownWrite)
+                return
+            }
             let wasText = content == .text
             let previous = text
             text = loaded.text

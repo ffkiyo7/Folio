@@ -251,3 +251,20 @@ extension NSImage {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
 }
+
+/// Open panels show hidden files when the last one did (⇧⌘. in the panel), so a file under `.claude/` stays a
+/// click away (docs/editing-spec.md §6.2).
+enum OpenPanels {
+    private static let key = "openPanelShowsHiddenFiles"
+
+    static func make() -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        panel.showsHiddenFiles = UserDefaults.standard.bool(forKey: key)
+        return panel
+    }
+
+    /// After the panel closes, whichever way.
+    static func remember(_ panel: NSOpenPanel) {
+        UserDefaults.standard.set(panel.showsHiddenFiles, forKey: key)
+    }
+}

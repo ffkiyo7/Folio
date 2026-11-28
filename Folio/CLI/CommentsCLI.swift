@@ -1,0 +1,231 @@
+import Foundation
+
+/// `folio comments …` (docs/editing-spec.md §5.2), for agents that would rather run a command than edit a comment
+/// block by hand. The app's own executable runs it (`Folio --cli comments …`, see FolioMain) without starting the
+/// app; it reads and writes with the same KaniFormat and SafeWriter as the app.
+enum CommentsCLI {
+    struct Output: Equatable {
+        var out = ""
+        var err = ""
+    }
+
+    static let usage = """
+    用法：
+      folio comments list [文件或目录…] [--open | --all] [--json]
+      folio comments reply <文件> <id> "内容" [--as 名字]
+      folio comments resolve <文件> <id> ["说明"] [--as 名字]
+
+    list     列出评论：文件:行号 #id 状态 “引文” 最后一条消息。默认只列 open 的，--all 也列 done 的。
+    reply    在评论里回复一条。
+    resolve  把评论标成 done（作者在 Folio 里确认后移出文件），可以顺带回复一句说明。
+    --as     署名，默认取环境变量 FOLIO_AUTHOR，再没有就是 agent。
+    """
+
+    /// `args` are what follows `--cli comments`. Returns the exit status: 0, 1 for a failure, 2 for wrong usage.
+    static func run(_ args: [String], cwd: URL, environment: [String: String] = ProcessInfo.processInfo.environment,
+                    output: inout Output) -> Int32 {
+        var rest = args
+        guard !rest.isEmpty else {
+            output.err += usage + "\n"
+            return 2
+        }
+        let command = rest.removeFirst()
+        var flags: Set<String> = []
+        var author = environment["FOLIO_AUTHOR"].flatMap { clean($0) } ?? "agent"
+        var positional: [String] = []
+        var i = 0
+        while i < rest.count {
+            let a = rest[i]
+            if a == "--as" {
+                guard i + 1 < rest.count, let name = clean(rest[i + 1]) else {
+                    output.err += "folio comments: --as 后面要跟署名\n"
+                    return 2
+                }
+                author = name
+                i += 2
+                continue
+            }
+            if a.hasPrefix("--") && a.count > 2 { flags.insert(a) } else { positional.append(a) }
+            i += 1
+        }
+        switch command {
+        case "list":
+            let unknown = flags.subtracting(["--open", "--all", "--json"])
+            guard unknown.isEmpty else { return wrong("不认识的选项 \(unknown.sorted().joined(separator: " "))", &output) }
+            return list(positional.isEmpty ? ["."] : positional, all: flags.contains("--all"), json: flags.contains("--json"),
+                        cwd: cwd, output: &output)
+        case "reply":
+            guard flags.isEmpty, positional.count == 3 else { return wrong("reply 需要 <文件> <id> \"内容\"", &output) }
+            let text = positional[2].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return wrong("回复内容是空的", &output) }
+            return change(positional[0], id: positional[1], cwd: cwd, output: &output, done: "已回复") { t in
+                var t = t
+                t.messages.append(.init(author: author, date: KaniFormat.timestamp(), text: text))
+                return t
+            }
+        case "resolve":
+            guard flags.isEmpty, positional.count == 2 || positional.count == 3 else {
+                return wrong("resolve 需要 <文件> <id>", &output)
+            }
+            let note = positional.count == 3 ? positional[2].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            return change(positional[0], id: positional[1], cwd: cwd, output: &output, done: "已标成 done") { t in
+                var t = t
+                t.status = .done
+                if !note.isEmpty { t.messages.append(.init(author: author, date: KaniFormat.timestamp(), text: note)) }
+                return t
+            }
+        case "help", "--help", "-h":
+            output.out += usage + "\n"
+            return 0
+        default:
+            return wrong("没有 \(command) 这个子命令", &output)
+        }
+    }
+
+    private static func wrong(_ message: String, _ output: inout Output) -> Int32 {
+        output.err += "folio comments: \(message)\n\n\(usage)\n"
+        return 2
+    }
+
+    /// A name that fits the `@<作者>:` syntax: no spaces or colons.
+    private static func clean(_ name: String) -> String? {
+        let s = name.filter { !$0.isWhitespace && $0 != ":" && $0 != "@" }
+        return s.isEmpty ? nil : s
+    }
+
+    // MARK: list
+
+    private static func list(_ paths: [String], all: Bool, json: Bool, cwd: URL, output: inout Output) -> Int32 {
+        var status: Int32 = 0
+        var files: [URL] = []
+        for p in paths {
+            let url = resolve(p, cwd: cwd)
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else {
+                output.err += "folio comments: \(p): 没有这个文件或目录\n"
+                status = 1
+                continue
+            }
+            if isFolder.boolValue {
+                files += FileIndex.files(in: url, limit: 100_000).map(\.url).filter { FileKind(url: $0).isMarkdown }
+            } else {
+                files.append(url.standardizedFileURL)
+            }
+        }
+        var seen: Set<String> = []
+        files = files.filter { seen.insert($0.path).inserted }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+
+        var rows: [[String: Any]] = []
+        for url in files {
+            guard let text = read(url)?.text else { continue }
+            let parsed = KaniFormat.parse(TextFormat.normalize(text))
+            let name = display(url, cwd: cwd)
+            for line in parsed.broken {
+                output.err += "\(name):\(line + 1) 评论块没有结束（缺少 -->）\n"
+            }
+            for t in parsed.threads where all || t.status == .open {
+                if json {
+                    rows.append(row(t, file: name, path: url.path))
+                } else {
+                    var parts = ["\(name):\(t.lines.lowerBound + 1)", "#\(shownID(t))", t.status.rawValue]
+                    if let q = t.quote { parts.append("“\(q)”") }
+                    if let m = t.messages.last {
+                        parts.append("\(m.author): \(m.text.replacingOccurrences(of: "\n", with: " ⏎ "))")
+                    }
+                    output.out += parts.joined(separator: " ") + "\n"
+                }
+            }
+        }
+        if json, let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) {
+            output.out += String(decoding: data, as: UTF8.self) + "\n"
+        }
+        return status
+    }
+
+    /// A short block has no id of its own: it is shown, and taken, as "~" and its line number as listed.
+    private static func shownID(_ t: KaniThread) -> String { t.short ? "~\(t.lines.lowerBound + 1)" : t.id }
+
+    private static func internalID(_ id: String) -> String {
+        guard id.hasPrefix("~"), let n = Int(id.dropFirst()) else { return id }
+        return "~\(n - 1)"
+    }
+
+    /// A short block's line moves when something above it changes (a reply written just before): the nearest
+    /// short block is taken for it.
+    private static func shortMatch(_ id: String, in text: String) -> String {
+        guard id.hasPrefix("~"), let line = Int(id.dropFirst()) else { return id }
+        let shorts = KaniFormat.parse(text).threads.filter(\.short)
+        if shorts.contains(where: { $0.id == id }) { return id }
+        return shorts.min { abs($0.lines.lowerBound - line) < abs($1.lines.lowerBound - line) }?.id ?? id
+    }
+
+    private static func row(_ t: KaniThread, file: String, path: String) -> [String: Any] {
+        let messages: [[String: Any]] = t.messages.map { m in
+            ["author": m.author, "date": m.date ?? "", "text": m.text]
+        }
+        var row: [String: Any] = ["file": file, "path": path, "line": t.lines.lowerBound + 1, "id": shownID(t)]
+        row["status"] = t.status.rawValue
+        row["quote"] = t.quote ?? ""
+        row["messages"] = messages
+        return row
+    }
+
+    // MARK: reply, resolve
+
+    private static func change(_ path: String, id: String, cwd: URL, output: inout Output, done: String,
+                               _ edit: (KaniThread) -> KaniThread) -> Int32 {
+        let url = resolve(path, cwd: cwd)
+        let id = internalID(id.hasPrefix("#") ? String(id.dropFirst()) : id)
+        for _ in 0..<3 {
+            guard let loaded = read(url) else {
+                output.err += "folio comments: \(path): 读不了这个文件\n"
+                return 1
+            }
+            let base = TextFormat.normalize(loaded.text)
+            let id = shortMatch(id, in: base)
+            var newID = id
+            guard let new = KaniFormat.changing(id, in: base, { t in
+                let full = KaniFormat.full(t, taken: KaniFormat.ids(base))
+                newID = full.id
+                return edit(full)
+            }) else {
+                output.err += "folio comments: \(path) 里没有 #\(id) 这条评论\n"
+                return 1
+            }
+            do {
+                switch try SafeWriter.save(new, format: TextFormat(loaded), to: url, baseHash: textHash(base)) {
+                case .saved:
+                    output.out += "\(done) #\(newID)" + (id.hasPrefix("~") ? "（简写的评论改成了完整格式）" : "") + "\n"
+                    return 0
+                case .changedOnDisk:
+                    continue
+                }
+            } catch {
+                output.err += "folio comments: \(path): \(error.message)\n"
+                return 1
+            }
+        }
+        output.err += "folio comments: \(path) 一直在被改写，稍后再试\n"
+        return 1
+    }
+
+    // MARK: Files
+
+    private static func resolve(_ path: String, cwd: URL) -> URL {
+        let expanded = (path as NSString).expandingTildeInPath
+        return (expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : cwd.appendingPathComponent(expanded)).standardizedFileURL
+    }
+
+    private static func read(_ url: URL) -> LoadedText? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return TextLoader.decode(data, forceText: true)
+    }
+
+    /// Relative to where the command ran when the file is under it.
+    private static func display(_ url: URL, cwd: URL) -> String {
+        let base = cwd.standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
+    }
+}

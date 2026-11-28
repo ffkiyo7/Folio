@@ -95,6 +95,13 @@ final class Timeline {
                 repository = repo
                 source = .git
                 versions = Self.gitVersions(commits, dirty: dirty, modified: pane?.document?.modified)
+                // Versions Folio kept before writing over them (保留我的) are listed among the commits.
+                let currentHash = LocalSnapshots.hash(current)
+                let kept = Self.snapshotVersions(snapshots, currentHash: currentHash).filter { !$0.isCurrent }
+                if !kept.isEmpty {
+                    let head = versions.prefix { $0.isCurrent }
+                    versions = Array(head) + (versions.dropFirst(head.count) + kept).sorted { $0.date > $1.date }
+                }
             } else {
                 source = .snapshots
                 versions = Self.snapshotVersions(snapshots, currentHash: LocalSnapshots.hash(current))

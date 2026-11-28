@@ -39,12 +39,13 @@ final class LocalSnapshots {
 
     private var queue: Task<Void, Never>?
 
-    /// Notes the text Folio just read, after any earlier notes. Does nothing for files in git and very large files.
-    func note(_ url: URL, text: String) {
+    /// Notes the text Folio just read, after any earlier notes. Does nothing for files in git and very large files,
+    /// unless `force`: a version about to be overwritten (保留我的) is kept whatever git has.
+    func note(_ url: URL, text: String, force: Bool = false) {
         let previous = queue
         queue = Task {
             await previous?.value
-            await record(url, text: text)
+            await record(url, text: text, force: force)
         }
     }
 
@@ -53,7 +54,7 @@ final class LocalSnapshots {
         await queue?.value
     }
 
-    func record(_ url: URL, text: String, now: Date = .now) async {
+    func record(_ url: URL, text: String, now: Date = .now, force: Bool = false) async {
         let path = url.standardizedFileURL.path
         guard text.utf8.count <= Self.maxFileSize else { return }
         let known = tracked[path]
@@ -64,7 +65,7 @@ final class LocalSnapshots {
         let baseText = merge ? content(hash: recent[1].hash) : latestText
         let result = await Task.detached(priority: .utility) { () -> (tracked: Bool, record: Record?) in
             let isTracked = known ?? (GitHistory.commits(for: url, limit: 1) != nil)
-            guard !isTracked else { return (true, nil) }
+            guard !isTracked || force else { return (true, nil) }
             let hash = Self.hash(text)
             if hash == recent.first?.hash { return (false, nil) }
             let file = folder.appendingPathComponent(hash)
@@ -75,7 +76,7 @@ final class LocalSnapshots {
             }
             return (false, Record(path: path, hash: hash, taken: now, size: text.utf8.count, added: added, removed: removed))
         }.value
-        tracked[path] = result.tracked
+        if !force { tracked[path] = result.tracked }
         guard let record = result.record else { return }
         store.transaction {
             if merge, let last = recent.first {

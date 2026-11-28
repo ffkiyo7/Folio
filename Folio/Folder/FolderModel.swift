@@ -16,6 +16,11 @@ final class FolderModel {
     let url: URL
     private(set) var files: [FolderFile] = []
 
+    /// The open file, listed even when it is a dotfile (docs/editing-spec.md §6.2); other dotfiles stay hidden.
+    var shownHidden: URL? {
+        didSet { if shownHidden != oldValue { refresh() } }
+    }
+
     /// Called after each refresh triggered by the file system.
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private var watcher: FSEventsWatcher?
@@ -48,6 +53,11 @@ final class FolderModel {
             let modified = values.contentModificationDate ?? .distantPast
             if item.pathExtension.isEmpty && !isText(item, modified: modified) { continue }
             list.append(FolderFile(url: item.standardizedFileURL, modified: modified))
+        }
+        if let hidden = shownHidden, hidden.deletingLastPathComponent().standardizedFileURL == url.standardizedFileURL,
+           !list.contains(where: { $0.url == hidden }),
+           let values = try? hidden.resourceValues(forKeys: Set(keys)), values.isRegularFile == true {
+            list.append(FolderFile(url: hidden, modified: values.contentModificationDate ?? .distantPast))
         }
         list.sort { $0.modified != $1.modified ? $0.modified > $1.modified : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         if list != files { files = list }

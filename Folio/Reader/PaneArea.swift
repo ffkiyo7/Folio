@@ -76,16 +76,28 @@ struct PaneView: View {
                     .padding(.bottom, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if let session = pane.session, let banner = session.banner {
+                EditBanner(pane: pane, session: session, banner: banner)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             ZStack {
                 WebReader(view: pane.web.view)
-                    .opacity(pane.content == .text ? 1 : 0)
-                stateView
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded { model.select(pane) })
+                    .opacity(pane.content == .text && !pane.showsEditor ? 1 : 0)
+                if let session = pane.session {
+                    EditorHost(editor: session.editor, visible: pane.showsEditor)
+                        .opacity(pane.showsEditor ? 1 : 0)
+                }
+                if !pane.showsEditor {
+                    stateView
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(TapGesture().onEnded { model.select(pane) })
+                }
             }
         }
         .animation(.easeOut(duration: 0.2), value: pane.gone)
         .animation(.easeOut(duration: 0.2), value: pane.diffTimeline != nil)
+        .animation(.easeOut(duration: 0.2), value: pane.showsEditor)
+        .animation(.easeOut(duration: 0.2), value: pane.session?.banner)
     }
 
     @ViewBuilder private var stateView: some View {
@@ -136,7 +148,13 @@ private struct PaneTitle: View {
                 .foregroundStyle(focused ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if pane.isDirty {
+                Circle()
+                    .fill(.secondary)
+                    .frame(width: 6, height: 6)
+                    .accessibilityLabel("未存储")
+            }
+            Spacer(minLength: 0)
             Button { model.closePane(pane) } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))

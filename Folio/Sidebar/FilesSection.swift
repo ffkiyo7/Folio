@@ -8,6 +8,7 @@ struct FilesSection: View {
     @State private var filter = ""
     @State private var headerHover = false
     @FocusState private var filterFocused: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,23 +34,22 @@ struct FilesSection: View {
             }
             .labelStyle(SidebarHeaderLabelStyle())
             .foregroundStyle(.secondary)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 13, weight: .bold))
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
-            .padding(.leading, 10)
+            .padding(.leading, 4)
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .rotationEffect(.degrees(collapsed ? 0 : 90))
-                .foregroundStyle(.secondary)
-                .frame(width: 20, height: 20)
+                .foregroundStyle(.tertiary)
+                .frame(width: 24, height: 20)
                 // Hidden until hover, like macOS sidebars; faintly visible while collapsed so the way back is obvious.
                 .opacity(headerHover ? 1 : collapsed ? 0.55 : 0)
-                .padding(.trailing, 4)
         }
         .contentShape(Rectangle())
         .onTapGesture { collapsed.toggle() }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .padding(.top, 6)
         .padding(.bottom, 2)
         .onHover { headerHover = $0 }
@@ -73,10 +73,10 @@ struct FilesSection: View {
     private var list: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             ScrollView {
-                LazyVStack(spacing: 1) {
+                LazyVStack(spacing: 0) {
                     ForEach(filtered) { file in
                         FileRow(file: file, current: file.url == model.fileURL, inOtherPane: model.otherOpenFiles.contains(file.url),
-                                now: timeline.date, model: model)
+                                dirty: model.unsavedFiles.contains(file.url), now: timeline.date, model: model)
                     }
                     if filtered.isEmpty {
                         Text(folder.files.isEmpty ? "没有可以打开的文件" : "没有匹配的文件")
@@ -85,7 +85,7 @@ struct FilesSection: View {
                             .padding(.vertical, 14)
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
             }
         }
         .frame(maxHeight: .infinity)
@@ -95,26 +95,25 @@ struct FilesSection: View {
     // MARK: Filter
 
     private var filterField: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 2) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 16)
             TextField("搜索文件", text: $filter)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(.system(size: 13, weight: .medium))
                 .focused($filterFocused)
                 .onExitCommand { filter = "" }
                 .onSubmit {
                     if let first = filtered.first { model.open(first.url) }
                 }
         }
-        .padding(.leading, 9)
-        .padding(.trailing, 4)
-        .frame(height: 26)
-        .background(Capsule().fill(Color(nsColor: Palette.fieldFill)))
-        .overlay(Capsule().strokeBorder(.tint.opacity(0.45), lineWidth: 2).opacity(filterFocused ? 1 : 0))
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .background(Capsule().fill(Color(nsColor: .textBackgroundColor).opacity(scheme == .dark ? 0.12 : 1)))
+        .overlay(Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 1))
+        .focusRing(filterFocused)
         .padding(EdgeInsets(top: 12, leading: 10, bottom: 10, trailing: 10))
-        .animation(.easeOut(duration: 0.15), value: filterFocused)
     }
 }
 
@@ -132,38 +131,48 @@ private struct FileRow: View {
     let current: Bool
     /// Open in another pane of the window: a dot before the icon.
     let inOtherPane: Bool
+    /// Has unsaved changes in a pane: a dot before the time.
+    let dirty: Bool
     let now: Date
     let model: ReaderModel
     @State private var dragging = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Image(nsImage: FileIcons.icon(for: file.url, size: 16))
                 .resizable()
                 .frame(width: 16, height: 16)
-                .frame(width: 18)
+                .frame(width: 24)
                 .overlay(alignment: .leading) {
                     if inOtherPane {
                         Circle()
                             .fill(.tint)
                             .frame(width: 5, height: 5)
-                            .offset(x: -8)
+                            .offset(x: -2)
                             .accessibilityLabel("已在其他窗格打开")
                     }
                 }
             Text(file.name)
-                .font(.system(size: 12, weight: current ? .semibold : .regular))
+                .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if dirty {
+                Circle()
+                    .fill(.secondary)
+                    .frame(width: 6, height: 6)
+                    .padding(.horizontal, 2)
+                    .accessibilityLabel("未存储")
+            }
             Text(RelativeTime.string(for: file.modified, now: now))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .fixedSize()
         }
-        .padding(.vertical, 5)
-        .padding(.horizontal, 10)
+        .padding(.leading, 4)
+        .padding(.trailing, 6)
+        .frame(height: 32)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(current ? Color(nsColor: Palette.selection) : .clear)

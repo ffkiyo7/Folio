@@ -1,6 +1,7 @@
 // Markdown: markdown-it with GFM plugins, highlighted code blocks, sanitized inline HTML.
 import { V, post, esc } from './bridge.js';
 import { root, S } from './state.js';
+import { KANI_START } from './kani.js';
 
 const COPY_ICON = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"></rect><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"></path></svg>';
 
@@ -37,6 +38,22 @@ md.renderer.rules.fence = (tokens, idx) => {
     `<pre><code>${highlight(t.content, info.toLowerCase())}</code></pre></div>\n`;
 };
 md.renderer.rules.code_block = md.renderer.rules.fence;
+
+// A comment block (comments.js) is a hidden anchor where it sits, so its bubble knows its block. One left open
+// would hide the rest of the file as an HTML comment: it shows as text instead, so the reader sees what happened.
+const htmlBlock = md.renderer.rules.html_block;
+md.renderer.rules.html_block = (tokens, idx, ...rest) => {
+  const t = tokens[idx];
+  if (KANI_START.test(t.content)) {
+    const line = t.map ? t.map[0] : -1;
+    if (!t.content.includes('-->')) {
+      const lines = t.map ? ` data-line="${t.map[0]}" data-line-end="${t.map[1]}"` : '';
+      return `<pre class="kani-broken"${lines}>${esc(t.content.replace(/\n+$/, ''))}</pre>\n`;
+    }
+    return `<span class="kani-anchor" data-kani-line="${line}" hidden></span>\n`;
+  }
+  return htmlBlock(tokens, idx, ...rest);
+};
 
 const tableOpen = md.renderer.rules.table_open || ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
 md.renderer.rules.table_open = (...args) => '<div class="table-wrap">' + tableOpen(...args);

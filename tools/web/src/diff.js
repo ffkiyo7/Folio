@@ -4,6 +4,7 @@ import { post, esc } from './bridge.js';
 import { root, S } from './state.js';
 import { clearSearch } from './search.js';
 import { applyAnnotations } from './annotations.js';
+import { applyComments } from './comments.js';
 
 const KIND = ['same', 'add', 'del', 'chg'];
 const SIGN = { add: '+', del: '−' };
@@ -53,7 +54,8 @@ export const renderDiff = (p) => {
   div.innerHTML = out.join('');
   root.replaceChildren(div);
   post({ type: 'outline', items: [] });
-  applyAnnotations(); // clears them: a diff has none
+  applyAnnotations();
+  applyComments(); // clears them: a diff has none
   sync = !!p.sync;
   if (p.restore !== undefined && p.restore !== null) {
     applying = true;

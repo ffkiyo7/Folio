@@ -28,7 +28,7 @@ struct ReaderView: View {
                         WindowDragArea()
                             .frame(height: ReaderHeader.height)
                             .overlay(alignment: .trailing) {
-                                SidebarToggle(model: model).padding(.trailing, 10)
+                                SidebarToggle(model: model).padding(.trailing, 8)
                             }
                     }
                     .frame(width: sidebarWidth)
@@ -111,23 +111,22 @@ struct ReaderView: View {
     }
 }
 
-/// Shows or hides the sidebar: at the right of the sidebar's top band, or after the traffic lights while it is hidden.
+/// Shows or hides the sidebar: a glass circle at the right of the sidebar's top band, or after the traffic lights
+/// while it is hidden.
 private struct SidebarToggle: View {
     let model: ReaderModel
-    @State private var hover = false
 
     var body: some View {
         let title = model.sidebarVisible ? "隐藏边栏" : "显示边栏"
         Button { model.toggleSidebar() } label: {
             Image(systemName: "sidebar.left")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 30, height: 28)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(nsColor: Palette.fieldFill)).opacity(hover ? 1 : 0))
-                .contentShape(Rectangle())
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 28, height: 28)
+                .padding(4)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .glassEffect(.regular.interactive(), in: Circle())
         .help(ShortcutStore.shared.shortcut(for: .toggleSidebar).map { "\(title)（\($0.display)）" } ?? title)
         .accessibilityLabel(title)
     }
@@ -142,25 +141,41 @@ struct ReaderHeader: View {
     let model: ReaderModel
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if !model.sidebarVisible {
                 SidebarToggle(model: model)
                     .transition(.opacity)
             }
             TitleButton(model: model)
             Spacer(minLength: 12)
-            HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                if model.focused.canEdit {
+                    HeaderButton(model.showSource ? "完成编辑" : "编辑", symbol: "pencil", on: model.showSource, tint: model.showSource) {
+                        model.toggleSource()
+                    }
+                }
+                if model.focused.comments.available && !model.focused.comments.threads.isEmpty {
+                    HeaderButton("评论", symbol: "text.bubble", on: model.isShowing(.comments)) {
+                        model.showComments()
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if model.focused.comments.hasUnread {
+                            Circle().fill(.tint).frame(width: 7, height: 7).offset(x: -4, y: 4)
+                                .accessibilityLabel("有新回复")
+                        }
+                    }
+                }
                 HeaderButton(model.inspectorVisible ? "隐藏右侧栏" : "显示右侧栏", symbol: "sidebar.right", on: model.inspectorVisible) {
                     model.toggleInspector()
                 }
                 MoreMenu(model: model)
             }
-            .padding(.horizontal, 4)
+            .padding(4)
             .glassEffect(.regular, in: Capsule())
         }
         // With the sidebar hidden, the traffic lights sit over the header's leading edge.
-        .padding(.leading, model.sidebarVisible ? 10 : 74)
-        .padding(.trailing, 12)
+        .padding(.leading, model.sidebarVisible ? 10 : 88)
+        .padding(.trailing, 8)
         .frame(height: Self.height)
         .background(WindowDragArea())
         .animation(.easeOut(duration: 0.2), value: model.sidebarVisible)
@@ -184,17 +199,13 @@ private struct MoreMenu: View {
                 .disabled(!model.canPickFiles)
             Button("与…对比…") { model.showQuickOpen(.compare) }
                 .disabled(!model.canPickFiles || model.content != .text)
-            if model.kind.isMarkdown && model.content == .text {
-                Divider()
-                Button(model.showSource ? "显示渲染结果" : "显示源码") { model.toggleSource() }
-            }
             Divider()
             Button("设置…") { SettingsWindow.show() }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: 38, height: 36)
-                .contentShape(Rectangle())
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -210,22 +221,26 @@ private struct HeaderButton: View {
     let symbol: String
     /// A toggle that is on: drawn pressed.
     var on = false
+    /// Drawn in the accent color (the pencil while editing).
+    var tint = false
     let action: () -> Void
 
-    init(_ title: String, symbol: String, on: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, on: Bool = false, tint: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.on = on
+        self.tint = tint
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: 38, height: 36)
-                .background(Capsule().fill(Color(nsColor: Palette.fieldFill)).padding(3).opacity(on ? 1 : 0))
-                .contentShape(Rectangle())
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(tint ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(tint ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(Color(nsColor: Palette.pressed))).opacity(on ? 1 : 0))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .help(title)

@@ -37,6 +37,10 @@ private struct GeneralSettings: View {
     @AppStorage(Prefs.Key.linkTarget) private var linkTarget: Prefs.LinkTarget = .current
     @AppStorage(Prefs.Key.fileManager) private var fileManager = FileManagerApp.current.id
     @AppStorage(ExternalEditor.storageKey) private var editor = ExternalEditor.currentID ?? ""
+    @AppStorage(Prefs.Key.editorAutosave) private var autosave = false
+    @AppStorage(Prefs.Key.editorLineNumbers) private var lineNumbers = true
+    @AppStorage(Prefs.Key.editorSpellCheck) private var spellCheck = false
+    @AppStorage(Prefs.Key.commentAuthor) private var commentAuthor = ""
     @State private var editors = ExternalEditor.choices
 
     var body: some View {
@@ -108,6 +112,19 @@ private struct GeneralSettings: View {
                     .pickerStyle(.segmented)
                     Toggle("刷新时显示提示", isOn: $reloadNotice)
                 }
+            }
+
+            Section("编辑") {
+                Toggle(isOn: $autosave) {
+                    Text("自动存储")
+                    Text("停止输入 2 秒后存储")
+                }
+                Toggle("显示行号", isOn: $lineNumbers)
+                Toggle(isOn: $spellCheck) {
+                    Text("检查拼写")
+                    Text("不检查代码、路径和中文")
+                }
+                TextField("评论署名", text: $commentAuthor, prompt: Text(Prefs.commentAuthor))
             }
         }
         .formStyle(.grouped)

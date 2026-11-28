@@ -96,14 +96,15 @@ final class AppEndToEndTests: XCTestCase {
         let width = await js(model, "getComputedStyle(document.querySelector('.md')).maxWidth") as? String
         XCTAssertEqual(width, "900px")
         let accent = "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()"
-        await waitRendered(model, "\(accent) === '#FF9500'")
+        // The accents are the system colors (macOS 26 moved them), whatever their hex is today.
+        await waitRendered(model, "\(accent) === '\(AccentOption.orange.hex)'")
 
         // Changing settings restyles the open window without a reload.
         set(Prefs.Key.fontSize, 14)
         await waitRendered(model, "getComputedStyle(document.body).fontSize === '14px'")
         set(Prefs.Key.documentAccent, "purple")
         model.updateDocumentAccent()
-        await waitRendered(model, "\(accent) === '#AF52DE'")
+        await waitRendered(model, "\(accent) === '\(AccentOption.purple.hex)'")
         set(Prefs.Key.windowOpacity, 70.0)
         await waitUntil("translucent window") { model.window?.isOpaque == false }
         // The window paints the page color; the page's own sticky parts (line numbers) follow the opacity.

@@ -334,3 +334,29 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 #ann-bar .sep { width: 0.5px; height: 18px; margin: 0 2px; background: var(--sep); }
 #ann-bar .act { height: 28px; padding: 0 8px; border: none; border-radius: 14px; background: none; font: inherit; color: inherit; cursor: default; }
 #ann-bar .act:hover { background: var(--code-bg); }
+
+/* Comments (comments.js, Comments board): the text a thread is about, its bubble in the margin, and a block left
+   open by mistake. */
+::highlight(folio-comment) { background-color: var(--accent-soft); text-decoration: underline 1.5px var(--accent); text-underline-offset: 3px; }
+::highlight(folio-comment-done) { text-decoration: underline 1px var(--secondary); text-underline-offset: 3px; }
+#kani-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.kani-bubble {
+  position: absolute; display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border: none;
+  border-radius: 11px; background: var(--pill); box-shadow: var(--pill-shadow); color: var(--secondary);
+  font: 600 11px/22px var(--sans); cursor: default; white-space: nowrap;
+}
+.kani-bubble:hover { color: var(--text); }
+.kani-bubble.unread { color: var(--accent); }
+.kani-bubble.unread::after {
+  content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 1.5px var(--bg, #fff);
+}
+.kani-bubble.pending { opacity: 0.6; }
+.kani-flash { animation: kani-flash 1.4s ease-out; border-radius: 6px; }
+@keyframes kani-flash { 0%, 30% { background-color: var(--accent-soft); } 100% { background-color: transparent; } }
+.md pre.kani-broken {
+  white-space: pre-wrap; padding: 10px 12px; border-radius: 8px; font: 12px/1.5 var(--mono); color: var(--secondary);
+  background: var(--code-bg); box-shadow: inset 3px 0 0 #FF9F0A;
+}
+#ann-bar .act.chip { display: flex; align-items: center; gap: 4px; font-weight: 600; }
+#ann-bar .act[hidden] { display: none; }
