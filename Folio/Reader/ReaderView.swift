@@ -149,6 +149,12 @@ struct ReaderHeader: View {
             TitleButton(model: model)
             Spacer(minLength: 12)
             HStack(spacing: 4) {
+                if model.focused.comments.available {
+                    let reviewTitle = ShortcutStore.shared.shortcut(for: .reviewMode).map { "修订模式（\($0.display)）" } ?? "修订模式"
+                    HeaderButton(reviewTitle, symbol: "highlighter", on: model.reviewMode, tint: model.reviewMode) {
+                        model.toggleReviewMode()
+                    }
+                }
                 if model.focused.canEdit {
                     HeaderButton(model.showSource ? "完成编辑" : "编辑", symbol: "pencil", on: model.showSource, tint: model.showSource) {
                         model.toggleSource()
@@ -159,9 +165,9 @@ struct ReaderHeader: View {
                         model.showComments()
                     }
                     .overlay(alignment: .topTrailing) {
-                        if model.focused.comments.hasUnread {
+                        if model.focused.comments.needsAttention {
                             Circle().fill(.tint).frame(width: 7, height: 7).offset(x: -4, y: 4)
-                                .accessibilityLabel("有新回复")
+                                .accessibilityLabel(model.focused.comments.hasUnread ? "有新回复" : "有待确认评论")
                         }
                     }
                 }

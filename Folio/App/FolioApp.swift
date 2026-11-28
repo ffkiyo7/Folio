@@ -214,6 +214,9 @@ struct FolioCommands: Commands {
             Button(model?.notesVisible == true ? "收起批注" : "显示批注") { model?.toggleNotes() }
                 .keyboardShortcut(key(.annotations))
                 .disabled(model?.fileURL == nil)
+            Button(model?.reviewMode == true ? "退出修订模式" : "修订模式") { model?.toggleReviewMode() }
+                .keyboardShortcut(key(.reviewMode))
+                .disabled(model?.focused.comments.available != true)
             Button(model?.markDifferences == true ? "不再标出差异" : "标出差异") {
                 if let model { model.setMarkDifferences(!model.markDifferences) }
             }
@@ -244,6 +247,8 @@ struct FolioCommands: Commands {
             Button("评论…") { model?.focused.commentOnSelection() }
                 .keyboardShortcut(key(.comment))
                 .disabled(model?.focused.comments.available != true)
+            Button("拷贝待处理评论给 Agent") { model?.focused.comments.copyPrompt() }
+                .disabled(model?.focused.comments.available != true || model?.focused.comments.open.isEmpty != false)
             Button("在仓库里添加评论约定…") {
                 if let model, let url = model.fileURL { CommentConvention.offer(for: url, in: model.window) }
             }

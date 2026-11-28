@@ -138,9 +138,23 @@ struct Inspector: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-            if comments.hasUnread {
+            if comments.needsAttention {
                 Circle().fill(.tint).frame(width: 6, height: 6)
-                    .accessibilityLabel("有新回复")
+                    .accessibilityLabel(comments.hasUnread ? "有新回复" : "有待确认评论")
+            }
+            if comments.available && !comments.open.isEmpty {
+                Button {
+                    comments.copyPrompt()
+                } label: {
+                    Image(systemName: "paperplane")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("拷贝待处理评论给 Agent")
+                .accessibilityLabel("拷贝待处理评论给 Agent")
             }
         case .notes:
             let count = model.focused.annotations.count

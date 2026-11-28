@@ -109,7 +109,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     case open, openPath, save, openInEditor, reveal, copyPath, copyFileName, copyFolderPath, copyMarkdown, copyRichText, reload, toggleSource
     case bold, italic, link, comment
     case find, findNext, findPrevious, quickOpen, folderSearch
-    case toggleSidebar, inspector, timeline, annotations, welcome
+    case toggleSidebar, inspector, timeline, annotations, reviewMode, welcome
     case openInSplit, compare, closePane, focusLeft, focusRight, markDifferences
     case scrollDown, scrollUp, nextHeading, previousHeading, top, bottom
 
@@ -139,7 +139,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
              .reload, .toggleSource: .file
         case .bold, .italic, .link, .comment: .format
         case .find, .findNext, .findPrevious, .quickOpen, .folderSearch: .find
-        case .toggleSidebar, .inspector, .timeline, .annotations, .welcome: .view
+        case .toggleSidebar, .inspector, .timeline, .annotations, .reviewMode, .welcome: .view
         case .openInSplit, .compare, .closePane, .focusLeft, .focusRight, .markDifferences: .split
         case .scrollDown, .scrollUp, .nextHeading, .previousHeading, .top, .bottom: .reading
         }
@@ -173,6 +173,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .inspector: "显示/隐藏右侧栏"
         case .timeline: "时间线"
         case .annotations: "显示批注"
+        case .reviewMode: "修订模式"
         case .welcome: "欢迎使用 Folio"
         case .openInSplit: "在分屏中打开…"
         case .compare: "与…对比…"
@@ -215,6 +216,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .inspector: Shortcut("i", [.command, .option])
         case .timeline: Shortcut("t", [.command, .option])
         case .annotations: Shortcut("a", [.command, .option])
+        case .reviewMode: Shortcut("r", [.command, .option])
         case .welcome: Shortcut("1", [.command, .shift])
         case .openInSplit: Shortcut("p", [.command, .option])
         case .closePane: Shortcut("w", .command)

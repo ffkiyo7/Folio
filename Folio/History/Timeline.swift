@@ -33,6 +33,11 @@ final class Timeline {
         let origin: Origin
     }
 
+    struct Baseline: Equatable, Sendable {
+        var hash: String
+        var taken: Date
+    }
+
     static let layoutKey = "timelineLayout"
 
     let url: URL
@@ -56,6 +61,8 @@ final class Timeline {
     /// Bumped by each pick and each diff, so only the latest one lands.
     @ObservationIgnored private var picks = 0
     @ObservationIgnored private var renders = 0
+    @ObservationIgnored private var pendingBaseline: Baseline?
+    @ObservationIgnored private var pendingFallbackSelect = false
 
     init(pane: Pane, url: URL) {
         self.pane = pane
@@ -107,7 +114,46 @@ final class Timeline {
                 versions = Self.snapshotVersions(snapshots, currentHash: LocalSnapshots.hash(current))
             }
             loading = false
+            applyPendingSelection()
         }
+    }
+
+    /// Selects the review baseline snapshot (or falls back to the newest prior snapshot / Git HEAD)
+    /// once versions are loaded; reloads if the baseline snapshot was just written.
+    func selectBaseline(_ baseline: Baseline?) {
+        pendingBaseline = baseline
+        pendingFallbackSelect = true
+        if !loading {
+            if let baseline, version(matching: baseline) == nil {
+                loading = true
+                start()
+            } else {
+                applyPendingSelection()
+            }
+        }
+    }
+
+    private func applyPendingSelection() {
+        guard pendingFallbackSelect else { return }
+        let baseline = pendingBaseline
+        pendingBaseline = nil
+        pendingFallbackSelect = false
+        if let baseline, let target = version(matching: baseline) {
+            select(target)
+        } else if let fallback = versions.first(where: { !$0.isCurrent }) {
+            select(fallback)
+        }
+    }
+
+    private func version(matching baseline: Baseline) -> Version? {
+        let candidates = versions.filter { v in
+            guard !v.isCurrent, case .snapshot(let h) = v.origin else { return false }
+            return h == baseline.hash
+        }
+        if let exact = candidates.first(where: { abs($0.date.timeIntervalSince(baseline.taken)) < 2.0 }) {
+            return exact
+        }
+        return candidates.first
     }
 
     static func gitVersions(_ commits: [GitHistory.Commit], dirty: Bool, modified: Date?, now: Date = .now) -> [Version] {
@@ -135,7 +181,7 @@ final class Timeline {
             var time = HistoryTime.clock(r.taken, now: now)
             let counts = [r.added > 0 ? "+\(r.added)" : nil, r.removed > 0 ? "−\(r.removed)" : nil].compactMap { $0 }
             if !counts.isEmpty && i < records.count - 1 { time += " · " + counts.joined(separator: " ") }
-            versions.append(Version(id: "\(r.hash)@\(r.taken.timeIntervalSince1970)", title: current ? "当前" : "本地快照",
+            versions.append(Version(id: "\(r.hash)@\(r.taken.timeIntervalSince1970)", title: current ? "当前" : (r.pinned ? "审阅基线" : "本地快照"),
                                     tag: "", time: time, date: r.taken, isCurrent: current, origin: .snapshot(r.hash)))
         }
         return versions

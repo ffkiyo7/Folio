@@ -71,6 +71,8 @@ final class ReaderModel {
     }
     /// The note field to focus once shown: an annotation just made with 添加笔记.
     var editingAnnotation: String?
+    /// App-wide Review Mode toggle (docs/review-mode-spec.md §1.1 D1), mirrored from Prefs for reactive UI.
+    private(set) var reviewMode = Prefs.reviewMode
 
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
@@ -78,6 +80,7 @@ final class ReaderModel {
     @ObservationIgnored private var lastStyle = Prefs.pageStyle
     @ObservationIgnored private var lastKeys = ShortcutStore.shared.readingKeys
     @ObservationIgnored private var lastAutoCopy = Prefs.autoCopy
+    @ObservationIgnored private var lastReviewMode = Prefs.reviewMode
     @ObservationIgnored private var translucent = false
     @ObservationIgnored private var comparisonGeneration = 0
     /// Where the comparison was scrolled, kept when it is worked out again after a change.
@@ -456,6 +459,41 @@ final class ReaderModel {
         if isShowing(.timeline) { setFolded(.timeline, true) } else { show(.timeline) }
     }
 
+    /// Opens the timeline card and selects the review baseline snapshot (or latest snapshot / Git HEAD)
+    /// to compare against the current file (docs/review-mode-spec.md §4 step 3).
+    func showReviewDiff(for pane: Pane) {
+        CommentPopover.close()
+        CommentComposer.close()
+        if pane.id != focusedID { focus(pane) }
+        if comparing { setMarkDifferences(false) }
+        if pane.editing { pane.stopEditing() }
+        let baseline = pane.comments.reviewBaseline
+        Task {
+            await LocalSnapshots.shared.settle()
+            guard panes.contains(where: { $0 === pane }) else { return }
+            show(.timeline)
+            pane.timeline?.selectBaseline(baseline)
+        }
+    }
+
+    /// ⌥⌘R: app-wide review mode toggle, synced immediately in this window and across other windows via UserDefaults.
+    func toggleReviewMode() {
+        Prefs.reviewMode = !Prefs.reviewMode
+        syncReviewMode()
+    }
+
+    func syncReviewMode() {
+        let review = Prefs.reviewMode
+        guard review != lastReviewMode else { return }
+        lastReviewMode = review
+        reviewMode = review
+        if !review {
+            CommentPopover.close()
+            CommentComposer.close()
+        }
+        for pane in panes { pane.web.send(.setReviewMode(review)) }
+    }
+
     func closeTimeline(_ pane: Pane) {
         guard let timeline = pane.timeline else { return }
         pane.timeline = nil
@@ -507,6 +545,8 @@ final class ReaderModel {
         markDifferences = on
         comparisonScroll = nil
         if on {
+            CommentPopover.close()
+            CommentComposer.close()
             for pane in panes where pane.timeline != nil { pane.timeline = nil }
             refreshComparison()
         } else {
@@ -603,6 +643,7 @@ final class ReaderModel {
             lastAutoCopy = autoCopy
             for pane in panes { pane.web.send(.setAutoCopy(autoCopy)) }
         }
+        syncReviewMode()
         // The source view follows the body text size, and the 编辑 settings.
         let fontSize = Prefs.fontSize, lineNumbers = Prefs.editorLineNumbers, spelling = Prefs.editorSpellCheck
         for editor in panes.compactMap({ $0.session?.editor }) {

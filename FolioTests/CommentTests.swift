@@ -95,7 +95,14 @@ final class KaniFormatTests: XCTestCase {
         XCTAssertEqual(KaniFormat.reopenLine(text, quote: "增长了 38%", line: 0), 2)
         XCTAssertEqual(KaniFormat.reopenLine(text, quote: "gone", line: 4), 4)
         XCTAssertEqual(KaniFormat.quote("a\n b   c"), "a b c")
-        XCTAssertEqual(KaniFormat.quote(String(repeating: "长", count: 100)).count, 80)
+        // Long selections (> 80 chars) use head-tail anchor form `<≤36> … <≤36>`, never legacy trailing `…`.
+        let long = String(repeating: "头", count: 45) + String(repeating: "尾", count: 55)
+        let q = KaniFormat.quote(long)
+        XCTAssertLessThanOrEqual(q.count, KaniFormat.quoteLimit)
+        XCTAssertTrue(q.contains(KaniFormat.anchorSeparator))
+        XCTAssertTrue(q.hasPrefix(String(repeating: "头", count: 36) + " … "))
+        XCTAssertTrue(q.hasSuffix(" … " + String(repeating: "尾", count: 36)))
+        XCTAssertFalse(q.hasSuffix("…"))
     }
 }
 
@@ -105,7 +112,14 @@ final class CommentEndToEndTests: XCTestCase {
     let folder = TempFolder()
     private var controller: ReaderWindowController?
 
+    override func setUp() async throws {
+        Prefs.reviewMode = false
+    }
+
     override func tearDown() async throws {
+        CommentPopover.close()
+        CommentComposer.close()
+        Prefs.reviewMode = false
         controller?.close()
         controller = nil
         WelcomeWindowController.close()
@@ -121,12 +135,23 @@ final class CommentEndToEndTests: XCTestCase {
         let comments = model.focused.comments
 
         comments.add("这个数字是哪个口径？", quote: "增长了 38%", line: 2)
+        XCTAssertTrue(Prefs.reviewMode, "creating a comment auto-enables review mode")
         let written = try String(contentsOf: url, encoding: .utf8)
         let id = try XCTUnwrap(comments.threads.first?.id)
         XCTAssertTrue(written.hasPrefix("# Q3\n\n这一季度的活跃用户增长了 38%。\n\n<!-- kani #\(id) open\n> 增长了 38%\n@\(Prefs.commentAuthor) "))
         XCTAssertTrue(written.hasSuffix("这个数字是哪个口径？\n-->\n\n下一段\n"))
         await waitUntil("bubble") {
-            (await model.web.evaluate("document.querySelectorAll('.kani-bubble').length === 1") as? Bool) == true
+            (await model.web.evaluate("document.querySelectorAll('.kani-pin').length === 1 && document.querySelectorAll('.kani-mark').length >= 1") as? Bool) == true
+        }
+
+        // Turning review mode off clears all in-page marks and pins completely (D2).
+        model.toggleReviewMode()
+        await waitUntil("clean reading view") {
+            (await model.web.evaluate("document.querySelectorAll('.kani-pin, .kani-mark').length === 0") as? Bool) == true
+        }
+        model.toggleReviewMode()
+        await waitUntil("restored in review mode") {
+            (await model.web.evaluate("document.querySelectorAll('.kani-pin').length === 1") as? Bool) == true
         }
 
         // An agent answers in the file.
@@ -134,7 +159,7 @@ final class CommentEndToEndTests: XCTestCase {
         await waitUntil("reply read") { comments.threads.first?.messages.count == 2 }
         XCTAssertTrue(comments.hasUnread)
         await waitUntil("unread bubble") {
-            (await model.web.evaluate("document.querySelector('.kani-bubble.unread') !== null") as? Bool) == true
+            (await model.web.evaluate("document.querySelector('.kani-pin.unread') !== null") as? Bool) == true
         }
 
         comments.resolve(id)

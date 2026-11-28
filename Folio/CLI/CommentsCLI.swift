@@ -12,18 +12,23 @@ enum CommentsCLI {
     static let usage = """
     用法：
       folio comments list [文件或目录…] [--open | --all] [--json]
+      folio comments start <文件> [id] [--as 名字] [--pid <pid>]
+      folio comments stop  <文件> [id] [--as 名字]
       folio comments reply <文件> <id> "内容" [--as 名字]
       folio comments resolve <文件> <id> ["说明"] [--as 名字]
 
     list     列出评论：文件:行号 #id 状态 “引文” 最后一条消息。默认只列 open 的，--all 也列 done 的。
-    reply    在评论里回复一条。
+    start    标记正在处理某条评论或整篇文档（仅写入本地缓存，不改动 Markdown 文件）。
+    stop     结束处理中状态；省略 id 时清除该署名在此文件下的全部条目。
+    reply    在评论里回复一条（顺手清除该条评论的处理中状态）。
     resolve  把评论标成 done（作者在 Folio 里确认后移出文件），可以顺带回复一句说明。
     --as     署名，默认取环境变量 FOLIO_AUTHOR，再没有就是 agent。
+    --pid    可选，显式传入长生命周期进程 PID 时才启用探活，默认不写 PID。
     """
 
     /// `args` are what follows `--cli comments`. Returns the exit status: 0, 1 for a failure, 2 for wrong usage.
     static func run(_ args: [String], cwd: URL, environment: [String: String] = ProcessInfo.processInfo.environment,
-                    output: inout Output) -> Int32 {
+                    activityRoot: URL = CommentActivityStore.defaultRoot, output: inout Output) -> Int32 {
         var rest = args
         guard !rest.isEmpty else {
             output.err += usage + "\n"
@@ -32,6 +37,7 @@ enum CommentsCLI {
         let command = rest.removeFirst()
         var flags: Set<String> = []
         var author = environment["FOLIO_AUTHOR"].flatMap { clean($0) } ?? "agent"
+        var pid: Int32?
         var positional: [String] = []
         var i = 0
         while i < rest.count {
@@ -45,30 +51,52 @@ enum CommentsCLI {
                 i += 2
                 continue
             }
+            if a == "--pid" {
+                guard i + 1 < rest.count, let parsed = Int32(rest[i + 1]), parsed > 0 else {
+                    output.err += "folio comments: --pid 后面要跟正整数 PID\n"
+                    return 2
+                }
+                pid = parsed
+                i += 2
+                continue
+            }
             if a.hasPrefix("--") && a.count > 2 { flags.insert(a) } else { positional.append(a) }
             i += 1
         }
         switch command {
         case "list":
+            guard pid == nil else { return wrong("list 不支持 --pid", &output) }
             let unknown = flags.subtracting(["--open", "--all", "--json"])
             guard unknown.isEmpty else { return wrong("不认识的选项 \(unknown.sorted().joined(separator: " "))", &output) }
             return list(positional.isEmpty ? ["."] : positional, all: flags.contains("--all"), json: flags.contains("--json"),
                         cwd: cwd, output: &output)
+        case "start":
+            guard flags.isEmpty, positional.count == 1 || positional.count == 2 else {
+                return wrong("start 需要 <文件> [id]", &output)
+            }
+            return startWorking(positional[0], id: positional.count == 2 ? positional[1] : nil,
+                                author: author, pid: pid, cwd: cwd, activityRoot: activityRoot, output: &output)
+        case "stop":
+            guard flags.isEmpty, pid == nil, positional.count == 1 || positional.count == 2 else {
+                return wrong("stop 需要 <文件> [id]", &output)
+            }
+            return stopWorking(positional[0], id: positional.count == 2 ? positional[1] : nil,
+                               author: author, cwd: cwd, activityRoot: activityRoot, output: &output)
         case "reply":
-            guard flags.isEmpty, positional.count == 3 else { return wrong("reply 需要 <文件> <id> \"内容\"", &output) }
+            guard flags.isEmpty, pid == nil, positional.count == 3 else { return wrong("reply 需要 <文件> <id> \"内容\"", &output) }
             let text = positional[2].trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return wrong("回复内容是空的", &output) }
-            return change(positional[0], id: positional[1], cwd: cwd, output: &output, done: "已回复") { t in
+            return change(positional[0], id: positional[1], cwd: cwd, activityRoot: activityRoot, output: &output, done: "已回复") { t in
                 var t = t
                 t.messages.append(.init(author: author, date: KaniFormat.timestamp(), text: text))
                 return t
             }
         case "resolve":
-            guard flags.isEmpty, positional.count == 2 || positional.count == 3 else {
+            guard flags.isEmpty, pid == nil, positional.count == 2 || positional.count == 3 else {
                 return wrong("resolve 需要 <文件> <id>", &output)
             }
             let note = positional.count == 3 ? positional[2].trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            return change(positional[0], id: positional[1], cwd: cwd, output: &output, done: "已标成 done") { t in
+            return change(positional[0], id: positional[1], cwd: cwd, activityRoot: activityRoot, output: &output, done: "已标成 done") { t in
                 var t = t
                 t.status = .done
                 if !note.isEmpty { t.messages.append(.init(author: author, date: KaniFormat.timestamp(), text: note)) }
@@ -170,9 +198,36 @@ enum CommentsCLI {
         return row
     }
 
+    // MARK: start, stop
+
+    private static func startWorking(_ path: String, id: String?, author: String, pid: Int32?,
+                                     cwd: URL, activityRoot: URL, output: inout Output) -> Int32 {
+        let url = resolve(path, cwd: cwd)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            output.err += "folio comments: \(path): 没有这个文件\n"
+            return 1
+        }
+        guard let entry = CommentActivityStore.start(file: url, agent: author, threadId: id, pid: pid, root: activityRoot) else {
+            output.err += "folio comments: 写不了处理中状态\n"
+            return 1
+        }
+        let target = entry.threadId.map { "#\($0)" } ?? "整篇文档"
+        output.out += "已标记 \(author) 正在处理 \(target)\n"
+        return 0
+    }
+
+    private static func stopWorking(_ path: String, id: String?, author: String,
+                                    cwd: URL, activityRoot: URL, output: inout Output) -> Int32 {
+        let url = resolve(path, cwd: cwd)
+        CommentActivityStore.stop(file: url, agent: author, threadId: id, root: activityRoot)
+        let target = id.flatMap { CommentActivityStore.normalizedThreadID($0).map { "#\($0)" } } ?? "全部条目"
+        output.out += "已清除 \(author) 的处理中状态（\(target)）\n"
+        return 0
+    }
+
     // MARK: reply, resolve
 
-    private static func change(_ path: String, id: String, cwd: URL, output: inout Output, done: String,
+    private static func change(_ path: String, id: String, cwd: URL, activityRoot: URL, output: inout Output, done: String,
                                _ edit: (KaniThread) -> KaniThread) -> Int32 {
         let url = resolve(path, cwd: cwd)
         let id = internalID(id.hasPrefix("#") ? String(id.dropFirst()) : id)
@@ -195,6 +250,9 @@ enum CommentsCLI {
             do {
                 switch try SafeWriter.save(new, format: TextFormat(loaded), to: url, baseHash: textHash(base)) {
                 case .saved:
+                    // Clean up the thread-level working marker (never doc-level, since other open threads may remain).
+                    CommentActivityStore.clearThread(file: url, threadId: newID, root: activityRoot)
+                    if id != newID { CommentActivityStore.clearThread(file: url, threadId: id, root: activityRoot) }
                     output.out += "\(done) #\(newID)" + (id.hasPrefix("~") ? "（简写的评论改成了完整格式）" : "") + "\n"
                     return 0
                 case .changedOnDisk:

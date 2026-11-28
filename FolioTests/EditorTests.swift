@@ -307,6 +307,43 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(MarkdownTable.aligned(aligned), aligned)
     }
 
+    func testWideTableSkipsAutoAlign() {
+        let wide = """
+        ## 5. 改动
+
+        | 层级 | 文件 | 改动内容 |
+        |---|---|---|
+        | **Web 前端** | `tools/web/src/comments.js` | \(String(repeating: "很长的改动内容说明", count: 12)) |
+        """ as NSString
+        let tablePos = wide.range(of: "| **Web").location
+        XCTAssertNil(MarkdownTable.align(wide, at: tablePos, selection: NSRange(location: 0, length: 0)),
+                     "wide tables (> 80 cols) stay compact instead of wrapping delimiter dashes across many lines")
+
+        let compact = "| a | b|\n|---|---|\n| 1 | 222 |" as NSString
+        let edit = MarkdownTable.align(compact, at: 0, selection: NSRange(location: compact.length, length: 0))
+        XCTAssertNotNil(edit, "narrow tables still align when edited")
+    }
+
+    @MainActor
+    func testLeavingTableWithoutEditingDoesNotModifyText() async {
+        let doc = "## 标题\n\n| a | b|\n|---|---|\n| 1 | 222 |\n"
+        let editor = SourceEditor(text: doc, markdown: true, fontSize: 15,
+                                  folder: FileManager.default.temporaryDirectory, root: nil)
+        let tablePos = (doc as NSString).range(of: "| 1").location
+        // Pure pointer navigation into a table and out to the blank line above must not rewrite the table.
+        editor.textView.setSelectedRange(NSRange(location: tablePos, length: 0))
+        editor.textView.setSelectedRange(NSRange(location: 6, length: 0))
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(editor.text, doc, "clicking out of an untouched table must leave it unchanged")
+
+        // Editing inside a compact table and leaving DOES align it.
+        editor.textView.setSelectedRange(NSRange(location: tablePos + 2, length: 0))
+        editor.textView.insertText("0", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(editor.text.contains("| a   | b   |"), "edited compact table aligns when caret leaves")
+    }
+
     func testTabMovesBetweenCellsAndAddsARow() {
         let table = "| a | b |\n|---|---|\n| 1^ | 2 |\nafter"
         XCTAssertEqual(run(table) { MarkdownTable.tab($0, selection: $1, back: false) }, "| a | b |\n|---|---|\n| 1 | ^2$ |\nafter")

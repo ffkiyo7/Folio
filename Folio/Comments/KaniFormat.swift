@@ -44,6 +44,13 @@ nonisolated enum KaniFormat {
 
     static let unknownAuthor = "未知"
     static let quoteLimit = 80
+    static let anchorHalfLimit = 36
+    static let anchorSeparator = " … "
+    static let codeQuoteLimit = 48
+
+    enum QuoteKind: String, Equatable, Sendable {
+        case text, image, code
+    }
 
     // MARK: Reading
 
@@ -198,11 +205,63 @@ nonisolated enum KaniFormat {
         return out.map { $0.isEmpty ? $0 : t.indent + $0 }
     }
 
-    /// The quote line for a selection: one line, at most 80 characters.
+    /// The quote line for a text selection: one line. Selections ≤ 80 chars stay verbatim; longer ones use
+    /// a single-line head-tail anchor `<head ≤ 36> … <tail ≤ 36>` (docs/review-mode-spec.md §1.4).
     static func quote(_ selection: String) -> String {
-        let flat = selection.split(whereSeparator: \.isNewline).joined(separator: " ")
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        return flat.count > quoteLimit ? String(flat.prefix(quoteLimit - 1)) + "…" : flat
+        let flat = collapseWhitespace(selection)
+        guard flat.count > quoteLimit else { return flat }
+        let head = String(flat.prefix(anchorHalfLimit)).trimmingCharacters(in: .whitespaces)
+        let tail = String(flat.suffix(anchorHalfLimit)).trimmingCharacters(in: .whitespaces)
+        return head + anchorSeparator + tail
+    }
+
+    /// Structured quote for an image block: `[图片: <alt or filename>]`.
+    static func imageQuote(alt: String?, filename: String?, disambiguate: Bool = false) -> String {
+        let a = collapseWhitespace(alt ?? "")
+        let f = collapseWhitespace(filename ?? "")
+        let raw: String
+        if disambiguate {
+            if !a.isEmpty && !f.isEmpty && a != f { raw = "\(a) (\(f))" }
+            else { raw = !f.isEmpty ? f : (!a.isEmpty ? a : "image") }
+        } else {
+            raw = !a.isEmpty ? a : (!f.isEmpty ? f : "image")
+        }
+        let maxLabel = quoteLimit - 6 // "[图片: " (5) + "]" (1)
+        let label = raw.count > maxLabel ? String(raw.prefix(maxLabel - 1)) + "…" : raw
+        return "[图片: \(label)]"
+    }
+
+    /// Structured quote for a code block: `[代码: <lang> <first non-empty line ≤ 48 chars>]`.
+    static func codeQuote(language: String?, code: String) -> String {
+        let lang = collapseWhitespace(language ?? "")
+        let firstLine = code.split(whereSeparator: \.isNewline)
+            .map { collapseWhitespace(String($0)) }
+            .first { !$0.isEmpty } ?? ""
+        let snippet: String
+        if firstLine.count > codeQuoteLimit {
+            snippet = String(firstLine.prefix(codeQuoteLimit - 1)) + "…"
+        } else {
+            snippet = firstLine
+        }
+        let body: String
+        if !lang.isEmpty && !snippet.isEmpty {
+            let maxTotal = quoteLimit - 6 // "[代码: " + "]"
+            let trimmedLang = lang.count > 20 ? String(lang.prefix(20)) : lang
+            let remaining = max(1, maxTotal - trimmedLang.count - 1)
+            let fitted = snippet.count > remaining ? String(snippet.prefix(max(1, remaining - 1))) + "…" : snippet
+            body = "\(trimmedLang) \(fitted)"
+        } else if !lang.isEmpty {
+            body = lang
+        } else {
+            body = snippet
+        }
+        return body.isEmpty ? "[代码]" : "[代码: \(body)]"
+    }
+
+    private static func collapseWhitespace(_ s: String) -> String {
+        s.split(whereSeparator: \.isNewline).joined(separator: " ")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
     }
 
     static func newID(taken: Set<String>) -> String {
@@ -423,17 +482,59 @@ nonisolated enum KaniFormat {
         return lines.joined(separator: "\n")
     }
 
+    /// `text` with all threads in `ids` removed in one pass, along with each block's accompanying blank line.
+    static func removing(_ ids: Set<String>, in text: String) -> String? {
+        guard !ids.isEmpty else { return nil }
+        let parsed = parse(text)
+        let targets = parsed.threads.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return nil }
+        var lines = lines(text)
+        for t in targets.reversed() {
+            var range = t.lines
+            if range.upperBound < lines.count && isBlank(lines[range.upperBound]) && (range.lowerBound == 0 || isBlank(lines[range.lowerBound - 1])) {
+                range = range.lowerBound..<(range.upperBound + 1)
+            }
+            lines.removeSubrange(range)
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// Where an archived thread goes back (重新打开): after the block holding its quote (the occurrence nearest the
     /// line it was on), else after the block now at that line, else at the end.
     static func reopenLine(_ text: String, quote: String?, line: Int) -> Int {
         let lines = lines(text)
         if let quote, !quote.isEmpty {
-            let needle = quote.hasSuffix("…") ? String(quote.dropLast()) : quote
-            let probe = String(needle.prefix(24))
-            let hits = lines.indices.filter { lines[$0].contains(probe) }
-            if let best = hits.min(by: { abs($0 - line) < abs($1 - line) }) { return best }
+            let probes = reopenProbes(for: quote)
+            for probe in probes where !probe.isEmpty {
+                let hits = lines.indices.filter { lines[$0].contains(probe) }
+                if let best = hits.min(by: { abs($0 - line) < abs($1 - line) }) { return best }
+            }
         }
         if line < lines.count { return line }
         return max(0, lines.count - 1)
+    }
+
+    /// Candidate search probes ordered by preference: tail of a head-tail anchor first (since comments sit after
+    /// the selection's end block), then head; structured image/code quotes probe by their payload.
+    private static func reopenProbes(for quote: String) -> [String] {
+        if let range = quote.range(of: anchorSeparator) {
+            let head = String(quote[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let tail = String(quote[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            if !head.isEmpty && !tail.isEmpty {
+                return [String(tail.suffix(24)), String(tail.prefix(24)), String(head.prefix(24))]
+            }
+        }
+        if quote.hasPrefix("[图片: "), quote.hasSuffix("]") {
+            let inner = String(quote.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
+            return [String(inner.prefix(24))]
+        }
+        if quote.hasPrefix("[代码: "), quote.hasSuffix("]") {
+            let inner = String(quote.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
+            let withoutLang = inner.firstIndex(of: " ").map { String(inner[inner.index(after: $0)...]) } ?? inner
+            let clean = withoutLang.hasSuffix("…") ? String(withoutLang.dropLast()) : withoutLang
+            return [String(clean.prefix(24)), String(inner.prefix(24))]
+        }
+        let needle = quote.hasSuffix("…") ? String(quote.dropLast()) : quote
+        return [String(needle.prefix(24))]
     }
 }

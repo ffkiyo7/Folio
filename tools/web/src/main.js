@@ -11,7 +11,7 @@ import { listen, setKeys, scrollToOffset } from './input.js';
 import { renderDiff, scrollTop } from './diff.js';
 import { setAnnotations, annotateSelection, scrollToAnnotation, watchAnnotation } from './annotations.js';
 import { setAutoCopy, documentRich } from './copy.js';
-import { setComments, commentSelection, scrollToComment } from './comments.js';
+import { setComments, setReviewMode, setActiveComment, commentSelection, scrollToComment } from './comments.js';
 
 listen();
 paintSelection();
@@ -34,7 +34,9 @@ window.Folio = {
   annotateSelection, //      (color, withNote) -> bool  the selection as an annotation (posts "annotate")
   scrollToAnnotation, //     (id)
   watchAnnotation, //        (id or null)     posts "annotationLeft" once the picked passage scrolls out of view
-  setComments, //           ([{id, line, quote, count, unread, pending}])  the file's threads: underlines and bubbles
+  setComments, //           ({items, userAvatar, active}) the file's threads: marks and avatar clusters
+  setReviewMode, //          (on)             show/hide review mode highlights, avatar clusters & selection bubble
+  setActiveComment, //       (id or null)     emphasize the active thread's highlight and avatar cluster
   commentSelection, //       () -> bool       the selection as a new comment (posts "comment")
   scrollToComment, //        (id)
   setKeys, //                ({down, up, next, prev, top, bottom})  reading keys, one or two characters each

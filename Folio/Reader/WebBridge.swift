@@ -8,6 +8,7 @@ final class WebBridge: NSObject, PageMessageHandler, WKNavigationDelegate, WKUID
         var href: String?
         var rawHref: String?
         var text = ""
+        var hasCommentTarget = false
     }
 
     let view: ReaderWebView
@@ -122,12 +123,15 @@ final class WebBridge: NSObject, PageMessageHandler, WKNavigationDelegate, WKUID
             if let pane { model?.annotationClicked(id, in: pane) }
         case .annotationLeft(let id):
             model?.annotationLeft(id)
-        case .comment(let line, let quote, let rect):
+        case .comment(let draft):
             pane?.activate()
-            pane?.composeComment(line: line, quote: quote, rect: rect)
-        case .commentClicked(let id):
+            pane?.composeComment(draft)
+        case .commentClicked(let id, let rect):
             pane?.activate()
-            pane?.comments.show(id)
+            pane?.comments.show(id, rect: rect)
+        case .dismissCommentPopover:
+            CommentPopover.close()
+            CommentComposer.close()
         case .commentsPlaced(let missing):
             pane?.comments.placed(missing: missing)
         case .copySelection:

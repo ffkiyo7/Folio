@@ -5,6 +5,7 @@ import { followBtn, S } from './state.js';
 import { atBottom, scrollToBottom, setFollowing } from './follow.js';
 import { keepGliding, reportAnchor, scrollToHeading, trackHeading } from './outline.js';
 import { reportScroll } from './diff.js';
+import { setContextTarget } from './comments.js';
 
 // The page shows no scroll bar of its own: the window draws it at its right edge (EdgeScroller), from where the
 // page is scrolled to, how tall it is and how much of it shows.
@@ -70,11 +71,13 @@ export const listen = () => {
   document.addEventListener('contextmenu', (e) => {
     const a = e.target.closest('a[href]');
     const sel = window.getSelection();
+    const hasCommentTarget = setContextTarget(e.target);
     post({
       type: 'context',
       href: a ? a.href : null,
       rawHref: a ? a.getAttribute('href') : null,
-      text: sel ? sel.toString() : ''
+      text: sel ? sel.toString() : '',
+      hasCommentTarget
     });
   }, true);
 

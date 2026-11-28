@@ -54,6 +54,7 @@ final class Pane: Identifiable {
         comments.pane = self
         web.send(.setKeys(ShortcutStore.shared.readingKeys))
         web.send(.setAutoCopy(Prefs.autoCopy))
+        web.send(.setReviewMode(Prefs.reviewMode))
     }
 
     var fileURL: URL? { document?.url }
@@ -108,6 +109,7 @@ final class Pane: Identifiable {
 
     /// The pane is going away: nothing from its file arrives any more.
     func close() {
+        comments.close()
         endSession()
         document?.close()
         timeline = nil
@@ -250,6 +252,7 @@ final class Pane: Identifiable {
     func rerender() {
         web.send(.setKeys(ShortcutStore.shared.readingKeys))
         web.send(.setAutoCopy(Prefs.autoCopy))
+        web.send(.setReviewMode(Prefs.reviewMode))
         sendAnnotations()
         comments.send()
         guard content == .text, !showsEditor else { return }
@@ -348,6 +351,8 @@ extension Pane {
 
     func startEditing(at target: Anchor? = nil) {
         guard canEdit else { return }
+        CommentPopover.close()
+        CommentComposer.close()
         // A diff can't be edited: it goes first.
         if diffTimeline != nil { owner?.closeTimeline(self) }
         if owner?.comparing == true { owner?.setMarkDifferences(false) }
@@ -403,6 +408,7 @@ extension Pane {
     /// The buffer goes; its draft stays when it still has changes (the app quits), else it is removed.
     func endSession() {
         guard let session else { return }
+        session.editor.clearUndo()
         session.close()
         self.session = nil
         owner?.dirtyChanged()
@@ -628,7 +634,27 @@ extension Pane {
         }
     }
 
-    /// The little box under the selection: ⌘↩ sends, Esc cancels.
+    /// The little box under the selection (from the web page: text, image, or codeblock).
+    func composeComment(_ draft: PageMessage.CommentDraft) {
+        guard comments.available else { return }
+        let host = web.view
+        var r = draft.rect
+        if !host.isFlipped { r.origin.y = host.bounds.height - r.maxY }
+        CommentComposer.show(relativeTo: r, of: host) { [weak self] text in
+            self?.comments.add(
+                text,
+                quote: draft.quote,
+                line: draft.endLine,
+                kind: draft.kind,
+                alt: draft.alt,
+                filename: draft.filename,
+                disambiguate: draft.disambiguate,
+                language: draft.language
+            )
+        }
+    }
+
+    /// The little box under the selection (from the source editor).
     func composeComment(line: Int, quote: String, rect: CGRect, in view: NSView? = nil) {
         guard comments.available else { return }
         let host = view ?? web.view

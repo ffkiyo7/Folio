@@ -16,12 +16,23 @@ enum CommentStore {
     }
 
     static func archive(_ t: KaniThread, path: String, store: Store = .shared) {
-        var plain = t
-        plain.indent = ""
-        store.execute("""
-        INSERT OR REPLACE INTO comment_archive (path, id, block, quote, line, archived) VALUES (?, ?, ?, ?, ?, ?)
-        """, [.text(path), .text(t.id), .text(KaniFormat.block(plain).joined(separator: "\n")), t.quote.map { .text($0) } ?? .null,
-              .int(t.lines.lowerBound), .double(Date.now.timeIntervalSince1970)])
+        archiveAll([t], path: path, store: store)
+    }
+
+    /// Archives multiple threads in a single SQLite transaction (全部确认).
+    static func archiveAll(_ threads: [KaniThread], path: String, store: Store = .shared) {
+        guard !threads.isEmpty else { return }
+        let now = Date.now.timeIntervalSince1970
+        store.transaction {
+            for t in threads {
+                var plain = t
+                plain.indent = ""
+                store.execute("""
+                INSERT OR REPLACE INTO comment_archive (path, id, block, quote, line, archived) VALUES (?, ?, ?, ?, ?, ?)
+                """, [.text(path), .text(t.id), .text(KaniFormat.block(plain).joined(separator: "\n")),
+                      t.quote.map { .text($0) } ?? .null, .int(t.lines.lowerBound), .double(now)])
+            }
+        }
     }
 
     static func archived(_ path: String, store: Store = .shared) -> [Archived] {

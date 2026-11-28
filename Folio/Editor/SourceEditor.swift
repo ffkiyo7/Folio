@@ -123,6 +123,15 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
 
     isolated deinit {
         NotificationCenter.default.removeObserver(self)
+        pendingAlign?.cancel()
+        previewWork?.cancel()
+        undo.removeAllActions()
+    }
+
+    func clearUndo() {
+        pendingAlign?.cancel()
+        pendingAlign = nil
+        undo.removeAllActions()
     }
 
     var text: String { textView.string }
@@ -135,6 +144,10 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
 
     /// Replaces everything without an undo step: a new file.
     func setText(_ text: String) {
+        pendingAlign?.cancel()
+        pendingAlign = nil
+        tableCaret = nil
+        tableDirty = false
         textView.string = text
         linesCache = nil
         if !folds.isEmpty { folds = [:]; foldsChanged() }
@@ -358,6 +371,18 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
                      range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters), !lineStarts.isEmpty else { return }
         linesCache = nil
+        if !aligningTable {
+            pendingAlign?.cancel()
+            pendingAlign = nil
+            if markdown {
+                let ns = textStorage.string as NSString
+                let pos = min(editedRange.location, ns.length)
+                if MarkdownTable.table(ns, at: pos) != nil {
+                    tableCaret = pos
+                    tableDirty = true
+                }
+            }
+        }
         // Undo and redo change the text without textDidChange: they are reported a moment later.
         if !changeReported {
             changeReported = true
@@ -512,8 +537,12 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
         scrollView.reflectScrolledClipView(clip)
     }
 
-    /// Where the caret was in a table: once it is outside that table, the table's columns are lined up.
+    /// Where the caret was in a table, and whether that table was actually edited. Only edited tables that fit
+    /// cleanly within the editor column are aligned when the caret leaves (never on pure pointer navigation).
     private var tableCaret: Int?
+    private var tableDirty = false
+    private var aligningTable = false
+    private var pendingAlign: DispatchWorkItem?
 
     private func leftTable() {
         guard markdown, !textView.hasMarkedText() else { return }
@@ -521,14 +550,32 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
         let caret = selection.location
         if let was = tableCaret, was <= text.length, let table = MarkdownTable.table(text, at: was),
            !(caret >= table.range.location && caret <= NSMaxRange(table.range)) {
+            let shouldAlign = tableDirty
             tableCaret = nil
-            // Not from inside the selection change itself: the edit moves the selection again.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let edit = MarkdownTable.align(self.textView.string as NSString, at: was, selection: self.selection) else { return }
-                self.apply(edit, actionName: "对齐表格", scroll: false)
+            tableDirty = false
+            if shouldAlign {
+                pendingAlign?.cancel()
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.pendingAlign = nil
+                    let current = self.textView.string as NSString
+                    guard was <= current.length,
+                          let edit = MarkdownTable.align(current, at: was, selection: self.selection) else { return }
+                    self.aligningTable = true
+                    self.apply(edit, actionName: "对齐表格", scroll: false)
+                    self.aligningTable = false
+                }
+                pendingAlign = work
+                // Not from inside the selection change itself: the edit moves the selection again.
+                DispatchQueue.main.async(execute: work)
             }
         }
-        tableCaret = MarkdownTable.table(text, at: caret) != nil ? caret : nil
+        if MarkdownTable.table(text, at: caret) != nil {
+            tableCaret = caret
+        } else {
+            tableCaret = nil
+            tableDirty = false
+        }
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? { undo }
@@ -563,6 +610,10 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
 
     /// The buffer becomes `new` in one undoable step (a change on disk merged in), with the caret kept on its line.
     func replaceAll(with new: String, actionName: String) {
+        pendingAlign?.cancel()
+        pendingAlign = nil
+        tableCaret = nil
+        tableDirty = false
         let old = textView.string as NSString
         let other = new as NSString
         guard old as String != new else { return }

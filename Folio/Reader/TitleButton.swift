@@ -48,6 +48,8 @@ private struct NoticeLine: View {
 
     var body: some View {
         let path = model.notice == .path
+        let docAgent = model.focused.comments.docWorking.first
+        let showWorking = path && counts == nil && docAgent != nil
         ZStack(alignment: .leading) {
             HStack(spacing: 0) {
                 Text(model.subtitlePlace)
@@ -57,7 +59,15 @@ private struct NoticeLine: View {
                 }
             }
             .foregroundStyle(.secondary)
-            .opacity(path && counts == nil ? 1 : 0)
+            .opacity(path && counts == nil && !showWorking ? 1 : 0)
+            if let docAgent {
+                HStack(spacing: 5) {
+                    BreathingDot(color: CommentAvatars.Brand.match(docAgent.agent).color, size: 6)
+                    Text("\(CommentAvatars.displayName(docAgent.agent)) 正在处理…")
+                        .foregroundStyle(.secondary)
+                }
+                .opacity(showWorking ? 1 : 0)
+            }
             Text(counts ?? "")
                 .foregroundStyle(.secondary)
                 .opacity(path && counts != nil ? 1 : 0)

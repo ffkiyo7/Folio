@@ -4,7 +4,7 @@
 import { post } from './bridge.js';
 import { root, S } from './state.js';
 import { describe, locate, trim } from './anchor.js';
-import { commentSelection } from './comments.js';
+import { commentSelection, isReviewMode } from './comments.js';
 
 const COLORS = ['yellow', 'green', 'blue', 'pink'];
 const LABEL = { yellow: '黄色高亮', green: '绿色高亮', blue: '蓝色高亮', pink: '粉色高亮' };
@@ -207,6 +207,7 @@ document.body.appendChild(bar);
 const hideBar = () => { bar.hidden = true; };
 
 const showBar = () => {
+  if (isReviewMode() && S.kind === 'markdown' && !S.view) return hideBar();
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount || !annotatable() || !sel.toString().trim()) return hideBar();
   const r = sel.getRangeAt(0);
