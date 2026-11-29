@@ -42,13 +42,13 @@ final class LocalSnapshots {
     private var queue: Task<Void, Never>?
 
     /// Notes the text Folio just read, after any earlier notes. Does nothing for files in git and very large files,
-    /// unless `force`: a forced baseline (e.g. 保留我的 or 拷贝评论指令) is kept whatever git has and protected from
-    /// 60 s coalescing.
-    func note(_ url: URL, text: String, force: Bool = false, taken: Date? = nil) {
+    /// unless `force` (保留我的, 拷贝评论指令): kept whatever git has, and never coalesced. `pin` marks it as the
+    /// review baseline (拷贝评论指令 only): the newest pinned one of a file outlives the limits.
+    func note(_ url: URL, text: String, force: Bool = false, pin: Bool = false, taken: Date? = nil) {
         let previous = queue
         queue = Task {
             await previous?.value
-            await record(url, text: text, now: taken ?? .now, force: force)
+            await record(url, text: text, now: taken ?? .now, force: force, pin: pin)
         }
     }
 
@@ -57,7 +57,8 @@ final class LocalSnapshots {
         await queue?.value
     }
 
-    func record(_ url: URL, text: String, now: Date = .now, force: Bool = false) async {
+    func record(_ url: URL, text: String, now: Date = .now, force: Bool = false, pin: Bool = false) async {
+        let force = force || pin
         let path = url.standardizedFileURL.path
         guard text.utf8.count <= Self.maxFileSize else { return }
         let known = tracked[path]
@@ -78,11 +79,11 @@ final class LocalSnapshots {
             if let baseText {
                 (added, removed) = LineDiff.counts(LineDiff.ops(LineDiff.lines(baseText), LineDiff.lines(text)))
             }
-            return (false, false, Record(path: path, hash: hash, taken: now, size: text.utf8.count, added: added, removed: removed, pinned: force))
+            return (false, false, Record(path: path, hash: hash, taken: now, size: text.utf8.count, added: added, removed: removed, pinned: pin))
         }.value
         if !force { tracked[path] = result.tracked }
         if result.duplicateOfLatest {
-            if force, let last = recent.first, !last.pinned {
+            if pin, let last = recent.first, !last.pinned {
                 store.execute("UPDATE snapshots SET pinned = 1 WHERE path = ? AND hash = ? AND taken = ?",
                               [.text(path), .text(last.hash), .double(last.taken.timeIntervalSince1970)])
             }
@@ -130,7 +131,8 @@ final class LocalSnapshots {
     }
 
     /// Which snapshots the limits drop: per file beyond the newest `perFile` or older than `maxAge` (the newest
-    /// always stays), then the oldest anywhere while the total is over `maxBytes`.
+    /// always stays, and so does the newest pinned one: the review baseline), then the oldest anywhere while the
+    /// total is over `maxBytes`.
     nonisolated static func expired(_ records: [Record], now: Date, perFile: Int = perFile, maxAge: TimeInterval = maxAge,
                                      maxBytes: Int = maxBytes) -> [Record] {
         var expired: [Record] = []
@@ -138,8 +140,9 @@ final class LocalSnapshots {
         var newest: Set<Int> = []
         for (_, group) in Dictionary(grouping: records, by: \.path) {
             let sorted = group.sorted { $0.taken > $1.taken }
+            let baseline = sorted.firstIndex(where: \.pinned)
             for (i, r) in sorted.enumerated() {
-                if i == 0 {
+                if i == 0 || i == baseline {
                     kept.append(r)
                     newest.insert(kept.count - 1)
                 } else if i >= perFile || now.timeIntervalSince(r.taken) > maxAge {

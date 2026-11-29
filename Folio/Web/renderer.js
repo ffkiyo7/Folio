@@ -824,6 +824,8 @@
     }
     return merged;
   };
+  var QUOTE_LIMIT = 80;
+  var SEP = " \u2026 ";
   var parseQuoteSpec = (quote) => {
     const q = (quote || "").trim();
     if (!q) return null;
@@ -831,15 +833,16 @@
     if (img) return { kind: "image", label: img[1].trim() };
     const code = /^\[代码(?::\s*(.+))?\]$/.exec(q);
     if (code) return { kind: "code", label: (code[1] || "").trim() };
-    const sepIdx = q.indexOf(" \u2026 ");
-    if (sepIdx > 0) {
-      const head = q.slice(0, sepIdx).trim();
-      const tail = q.slice(sepIdx + 3).trim();
-      if (head && tail) return { kind: "anchor", head, tail };
+    const splits = [];
+    for (let i = q.indexOf(SEP); i > 0; i = q.indexOf(SEP, i + 1)) {
+      const head = q.slice(0, i).trim();
+      const tail = q.slice(i + SEP.length).trim();
+      if (head && tail) splits.push({ head, tail });
     }
-    if (q.endsWith("\u2026") && !q.endsWith("\u2026\u2026")) {
+    if (splits.length) return { kind: "anchor", text: q, splits };
+    if (q.endsWith("\u2026") && !q.endsWith("\u2026\u2026") && Array.from(q).length === QUOTE_LIMIT) {
       const prefix = q.slice(0, -1).trim();
-      if (prefix) return { kind: "prefix", prefix };
+      if (prefix) return { kind: "prefix", text: q, prefix };
     }
     return { kind: "exact", text: q };
   };
@@ -853,30 +856,40 @@
     }
     return out;
   };
-  var matchQuoteInText = (text, spec) => {
+  var matchQuoteInText = (text, spec, minEnd) => {
     if (!text || !spec) return null;
-    if (spec.kind === "exact") {
-      const m = new RegExp(wsPattern(spec.text)).exec(text);
-      return m ? { start: m.index, end: m.index + m[0].length, partial: false } : null;
-    }
-    if (spec.kind === "prefix") {
-      const m = new RegExp(wsPattern(spec.prefix)).exec(text);
-      return m ? { start: m.index, end: m.index + m[0].length, partial: false } : null;
-    }
+    const windowed = typeof minEnd === "number";
+    const pick2 = (matches2) => {
+      const ok = windowed ? matches2.filter((m) => m.end > minEnd) : matches2;
+      if (!ok.length) return null;
+      return windowed ? ok[ok.length - 1] : ok[0];
+    };
+    const whole = (s) => {
+      const m = pick2(findAllMatches(text, wsPattern(s)));
+      return m ? { start: m.start, end: m.end, partial: false } : null;
+    };
+    if (spec.kind === "exact") return whole(spec.text);
+    if (spec.kind === "prefix") return whole(spec.text) || whole(spec.prefix);
     if (spec.kind === "anchor") {
-      const heads = findAllMatches(text, wsPattern(spec.head));
-      const tails = findAllMatches(text, wsPattern(spec.tail));
-      if (!tails.length) return null;
-      for (let ti = tails.length - 1; ti >= 0; ti--) {
-        const t = tails[ti];
-        const validHeads = heads.filter((h) => h.start <= t.start);
-        if (validHeads.length) {
-          const h = validHeads[validHeads.length - 1];
-          return { start: h.start, end: t.end, partial: false };
+      const verbatim = whole(spec.text);
+      if (verbatim) return verbatim;
+      let partial = null;
+      for (const { head, tail } of spec.splits) {
+        const heads = findAllMatches(text, wsPattern(head));
+        let tails = findAllMatches(text, wsPattern(tail));
+        if (windowed) tails = tails.filter((t) => t.end > minEnd);
+        if (!tails.length) continue;
+        for (let ti = tails.length - 1; ti >= 0; ti--) {
+          const t = tails[ti];
+          const before = heads.filter((h) => h.start <= t.start);
+          if (before.length) return { start: before[before.length - 1].start, end: t.end, partial: false };
+        }
+        if (!partial) {
+          const last = tails[tails.length - 1];
+          partial = { start: last.start, end: last.end, partial: true };
         }
       }
-      const lastTail = tails[tails.length - 1];
-      return { start: lastTail.start, end: lastTail.end, partial: true };
+      return partial;
     }
     return null;
   };
@@ -1021,34 +1034,44 @@
     while (el && el.classList.contains("kani-anchor")) el = el.previousElementSibling;
     return el || parent && parent.closest("[data-line]") || null;
   };
-  var collectBlocks = (el, maxPrev = 8) => {
-    const blocks = [el];
-    let cur = el.previousElementSibling;
-    while (cur && blocks.length <= maxPrev) {
-      if (!cur.classList.contains("kani-anchor") && !cur.classList.contains("doc-date")) {
-        blocks.unshift(cur);
-      }
-      cur = cur.previousElementSibling;
+  var isLookbackBlock = (b) => !b.classList.contains("kani-anchor") && !b.classList.contains("doc-date");
+  var lookbackStart = (el, maxPrev = 8) => {
+    const article2 = el.closest(".md") || root;
+    const all = Array.from(article2.querySelectorAll("[data-line]")).filter(isLookbackBlock);
+    let k = all.indexOf(el);
+    if (k <= 0) return el;
+    let n = 0;
+    while (k > 0 && n < maxPrev) {
+      k--;
+      if (!all[k].contains(el)) n++;
     }
-    return blocks;
+    return all[k];
   };
-  var indexBlocks = (blocks) => {
+  var skipText2 = (n) => n.parentElement && n.parentElement.closest(".cb-tools, .katex-mathml, .kani-anchor");
+  var indexRange = (from, to, anchor) => {
+    const span = document.createRange();
+    span.setStartBefore(from);
+    span.setEndAfter(to);
     const nodes = [];
     let text = "";
-    for (let i = 0; i < blocks.length; i++) {
-      if (i > 0 && text.length > 0 && !/\s$/.test(text)) {
-        text += " ";
+    let block = null;
+    let anchorStart = -1;
+    const walker = document.createTreeWalker(span.commonAncestorContainer, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => skipText2(n) || !span.intersectsNode(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const b = n.parentElement && n.parentElement.closest("[data-line]");
+      if (b !== block) {
+        if (block && text.length > 0 && !/\s$/.test(text)) text += " ";
+        block = b;
       }
-      const walker = document.createTreeWalker(blocks[i], NodeFilter.SHOW_TEXT, {
-        acceptNode: (n) => n.parentElement && n.parentElement.closest(".cb-tools, .katex-mathml") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
-      });
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        nodes.push({ node: n, start: text.length, end: text.length + n.data.length });
-        text += n.data;
-      }
+      if (anchorStart < 0 && anchor && anchor.contains(n)) anchorStart = text.length;
+      nodes.push({ node: n, start: text.length, end: text.length + n.data.length });
+      text += n.data;
     }
-    return { text, nodes };
+    return { text, nodes, anchorStart: anchorStart < 0 ? text.length : anchorStart };
   };
+  var indexBlocks = (blocks) => indexRange(blocks[0], blocks[blocks.length - 1], null);
   var rangeFromMatch = (index, match) => {
     const ns = index.nodes;
     if (!ns.length) return null;
@@ -1100,10 +1123,10 @@
       const r = rangeFromMatch(singleIdx, singleHit);
       if (r) return { type: "range", range: r };
     }
-    const multiBlocks = collectBlocks(el, 8);
-    if (multiBlocks.length > 1) {
-      const multiIdx = indexBlocks(multiBlocks);
-      const multiHit = matchQuoteInText(multiIdx.text, spec);
+    const from = lookbackStart(el, 8);
+    if (from !== el) {
+      const multiIdx = indexRange(from, el, el);
+      const multiHit = matchQuoteInText(multiIdx.text, spec, multiIdx.anchorStart);
       if (multiHit) {
         const r = rangeFromMatch(multiIdx, multiHit);
         if (r) return { type: "range", range: r };
@@ -1139,6 +1162,39 @@
     const initial = esc((p.name || "?").slice(0, 1).toUpperCase());
     const cls = p.isMe ? "kani-av-me" : "kani-av-other";
     return `<span class="kani-av ${cls}${workingCls}" title="${esc(p.name)}">${initial}</span>`;
+  };
+  var SCROLLERS = ".codeblock pre, .table-wrap, .katex-display";
+  var textRects = (range) => {
+    const out = [];
+    const container = range.commonAncestorContainer;
+    const nodes = [];
+    if (container.nodeType === 3) {
+      nodes.push(container);
+    } else {
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+        acceptNode: (n) => skipText2(n) || !range.intersectsNode(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+      });
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+    }
+    for (const n of nodes) {
+      const sub = document.createRange();
+      sub.selectNodeContents(n);
+      if (n === range.startContainer) sub.setStart(n, range.startOffset);
+      if (n === range.endContainer) sub.setEnd(n, range.endOffset);
+      if (sub.collapsed) continue;
+      const scroller = n.parentElement && n.parentElement.closest(SCROLLERS);
+      const clip = scroller ? scroller.getBoundingClientRect() : null;
+      for (const r of sub.getClientRects()) {
+        if (!clip) {
+          out.push(r);
+          continue;
+        }
+        const left = Math.max(r.left, clip.left), right = Math.min(r.right, clip.right);
+        const top = Math.max(r.top, clip.top), bottom = Math.min(r.bottom, clip.bottom);
+        if (right > left && bottom > top) out.push({ left, top, right, bottom, width: right - left, height: bottom - top });
+      }
+    }
+    return out;
   };
   var clearOverlays = () => {
     placed = /* @__PURE__ */ new Map();
@@ -1186,7 +1242,7 @@
       const isActive = activeId === c.id;
       const stateCls = (c.pending ? " pending" : " open") + (isActive ? " active" : "");
       if (target && target.type === "range") {
-        const bands = mergeLineRects(Array.from(target.range.getClientRects()));
+        const bands = mergeLineRects(textRects(target.range));
         if (bands.length) firstBox = bands[0];
         for (const b of bands) {
           const left = b.left - 3;
@@ -1284,6 +1340,9 @@
   window.addEventListener("resize", () => {
     if (reviewMode && list.length) scheduleApplyComments();
   });
+  document.addEventListener("scroll", (e) => {
+    if (e.target !== document && reviewMode && list.length) scheduleApplyComments();
+  }, true);
   var setReviewMode = (on) => {
     const next = !!on;
     if (next === reviewMode) return;

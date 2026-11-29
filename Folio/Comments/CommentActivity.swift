@@ -33,14 +33,19 @@ nonisolated enum CommentActivityStore {
     /// 10-minute expiration fallback when an agent stops without calling `stop` or writing the file.
     static let timeout: TimeInterval = 600
 
-    static var defaultRoot: URL {
-        if let override = ProcessInfo.processInfo.environment["FOLIO_ACTIVITY_DIR"], !override.isEmpty {
+    /// Tests get a throwaway one, like DataFolder: they never write into the real cache.
+    static let defaultRoot: URL = {
+        let environment = ProcessInfo.processInfo.environment
+        if let override = environment["FOLIO_ACTIVITY_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        if environment["XCTestConfigurationFilePath"] != nil {
+            return FileManager.default.temporaryDirectory.appendingPathComponent("FolioTestActivity-\(UUID().uuidString)", isDirectory: true)
         }
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Folio", isDirectory: true)
             .appendingPathComponent("activity", isDirectory: true)
-    }
+    }()
 
     /// Resolves symlinks so `/tmp/...` and `/private/tmp/...` produce the exact same hash.
     static func canonicalPath(for url: URL) -> String {
@@ -55,10 +60,14 @@ nonisolated enum CommentActivityStore {
         root.appendingPathComponent(pathHash(for: canonicalPath(for: url)), isDirectory: true)
     }
 
-    /// Safe filename slug for an agent name: lowercase `[a-z0-9-_]`.
+    /// Safe filename slug for an agent name: lowercase `[a-z0-9-_]`. A name that loses characters to that
+    /// ("小明", "小红") gets a short hash of itself, so two names never share a file.
     static func slug(_ agent: String) -> String {
-        let s = agent.lowercased().filter { ($0 >= "a" && $0 <= "z") || ($0 >= "0" && $0 <= "9") || $0 == "-" || $0 == "_" }
-        return s.isEmpty ? "agent" : s
+        let lower = agent.lowercased()
+        let s = lower.filter { ($0 >= "a" && $0 <= "z") || ($0 >= "0" && $0 <= "9") || $0 == "-" || $0 == "_" }
+        if !s.isEmpty && s == lower { return s }
+        let hash = SHA256.hash(data: Data(lower.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+        return (s.isEmpty ? "agent" : s) + "-" + hash
     }
 
     /// Short-form ids (`~N`) drift when lines change and always map to document-level (`nil`).
@@ -106,9 +115,12 @@ nonisolated enum CommentActivityStore {
             let target = dir.appendingPathComponent(filename(agent: agent, threadId: normalizedID))
             try? fm.removeItem(at: target)
         } else {
-            let prefix = slug(agent) + "-"
+            // By the name inside each entry: a file-name prefix would also take "claude-code-…" for "claude".
             guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
-            for item in items where item.pathExtension == "json" && item.lastPathComponent.hasPrefix(prefix) {
+            let decoder = JSONDecoder()
+            for item in items where item.pathExtension == "json" {
+                guard let data = try? Data(contentsOf: item), let entry = try? decoder.decode(Entry.self, from: data),
+                      slug(entry.agent) == slug(agent) else { continue }
                 try? fm.removeItem(at: item)
             }
         }
@@ -179,11 +191,10 @@ nonisolated enum CommentActivityStore {
         return errno == EPERM
     }
 
+    /// rmdir only removes a directory that is empty at that moment: an entry another agent's `start` just wrote
+    /// stays (ENOTEMPTY).
     private static func cleanupEmptyDirectory(_ dir: URL) {
-        let fm = FileManager.default
-        if let rest = try? fm.contentsOfDirectory(atPath: dir.path), rest.isEmpty {
-            try? fm.removeItem(at: dir)
-        }
+        _ = Darwin.rmdir(dir.path)
     }
 }
 

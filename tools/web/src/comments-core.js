@@ -69,7 +69,12 @@ export const mergeLineRects = (rects, gapTolerance = 16) => {
   return merged;
 };
 
-// Parse a kani `>` quote line into a structured matcher spec.
+// KaniFormat.quoteLimit, and the length the old format cut a quote to (79 characters and "…").
+export const QUOTE_LIMIT = 80;
+const SEP = ' … ';
+
+// Parse a kani `>` quote line into a structured matcher spec. The whole quote is always tried as written first:
+// a selection of up to 80 characters is written verbatim, even when it has " … " in it or ends in "…".
 export const parseQuoteSpec = (quote) => {
   const q = (quote || '').trim();
   if (!q) return null;
@@ -78,17 +83,19 @@ export const parseQuoteSpec = (quote) => {
   const code = /^\[代码(?::\s*(.+))?\]$/.exec(q);
   if (code) return { kind: 'code', label: (code[1] || '').trim() };
 
-  const sepIdx = q.indexOf(' … ');
-  if (sepIdx > 0) {
-    const head = q.slice(0, sepIdx).trim();
-    const tail = q.slice(sepIdx + 3).trim();
-    if (head && tail) return { kind: 'anchor', head, tail };
+  // A longer selection is "head … tail"; the text itself may have " … " too, so every split is a candidate.
+  const splits = [];
+  for (let i = q.indexOf(SEP); i > 0; i = q.indexOf(SEP, i + 1)) {
+    const head = q.slice(0, i).trim();
+    const tail = q.slice(i + SEP.length).trim();
+    if (head && tail) splits.push({ head, tail });
   }
+  if (splits.length) return { kind: 'anchor', text: q, splits };
 
-  // Legacy read-only compatibility: old KaniFormat.quote 79-char trailing `…` truncation.
-  if (q.endsWith('…') && !q.endsWith('……')) {
+  // Read-only compatibility with the old format: 79 characters cut and a trailing "…", exactly that long.
+  if (q.endsWith('…') && !q.endsWith('……') && Array.from(q).length === QUOTE_LIMIT) {
     const prefix = q.slice(0, -1).trim();
-    if (prefix) return { kind: 'prefix', prefix };
+    if (prefix) return { kind: 'prefix', text: q, prefix };
   }
 
   return { kind: 'exact', text: q };
@@ -106,34 +113,45 @@ const findAllMatches = (text, pattern) => {
 };
 
 // Match a parsed quote spec against continuous text (single block or multi-block lookback window).
+// With `minEnd` (where the anchor block's own text starts in a lookback window), only a match that ends in the
+// anchor block counts, and the last one is taken: the comment sits right after the text it is about.
 // Returns { start, end, partial } or null.
-export const matchQuoteInText = (text, spec) => {
+export const matchQuoteInText = (text, spec, minEnd) => {
   if (!text || !spec) return null;
-  if (spec.kind === 'exact') {
-    const m = new RegExp(wsPattern(spec.text)).exec(text);
-    return m ? { start: m.index, end: m.index + m[0].length, partial: false } : null;
-  }
-  if (spec.kind === 'prefix') {
-    const m = new RegExp(wsPattern(spec.prefix)).exec(text);
-    return m ? { start: m.index, end: m.index + m[0].length, partial: false } : null;
-  }
+  const windowed = typeof minEnd === 'number';
+  const pick = (matches) => {
+    const ok = windowed ? matches.filter((m) => m.end > minEnd) : matches;
+    if (!ok.length) return null;
+    return windowed ? ok[ok.length - 1] : ok[0];
+  };
+  const whole = (s) => {
+    const m = pick(findAllMatches(text, wsPattern(s)));
+    return m ? { start: m.start, end: m.end, partial: false } : null;
+  };
+  if (spec.kind === 'exact') return whole(spec.text);
+  if (spec.kind === 'prefix') return whole(spec.text) || whole(spec.prefix);
   if (spec.kind === 'anchor') {
-    const heads = findAllMatches(text, wsPattern(spec.head));
-    const tails = findAllMatches(text, wsPattern(spec.tail));
-    if (!tails.length) return null;
-    // Prefer the latest tail in the lookback window (anchor sits right after the end block)
-    // paired with the earliest head before it (or closest head when repeated).
-    for (let ti = tails.length - 1; ti >= 0; ti--) {
-      const t = tails[ti];
-      const validHeads = heads.filter((h) => h.start <= t.start);
-      if (validHeads.length) {
-        const h = validHeads[validHeads.length - 1];
-        return { start: h.start, end: t.end, partial: false };
+    const verbatim = whole(spec.text);
+    if (verbatim) return verbatim;
+    let partial = null;
+    for (const { head, tail } of spec.splits) {
+      const heads = findAllMatches(text, wsPattern(head));
+      let tails = findAllMatches(text, wsPattern(tail));
+      if (windowed) tails = tails.filter((t) => t.end > minEnd);
+      if (!tails.length) continue;
+      // The latest tail (the anchor sits right after the end block), with the nearest head before it.
+      for (let ti = tails.length - 1; ti >= 0; ti--) {
+        const t = tails[ti];
+        const before = heads.filter((h) => h.start <= t.start);
+        if (before.length) return { start: before[before.length - 1].start, end: t.end, partial: false };
+      }
+      // Head fell outside the lookback window: the tail alone is highlighted, not marked missing.
+      if (!partial) {
+        const last = tails[tails.length - 1];
+        partial = { start: last.start, end: last.end, partial: true };
       }
     }
-    // Head fell outside the 8-block lookback window: highlight the matched tail without marking quoteMissing.
-    const lastTail = tails[tails.length - 1];
-    return { start: lastTail.start, end: lastTail.end, partial: true };
+    return partial;
   }
   return null;
 };

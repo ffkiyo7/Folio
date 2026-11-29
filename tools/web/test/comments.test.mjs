@@ -34,8 +34,11 @@ test('parseQuoteSpec distinguishes image, code, head-tail anchor, legacy prefix,
   assert.deepEqual(parseQuoteSpec('[图片: 架构图]'), { kind: 'image', label: '架构图' });
   assert.deepEqual(parseQuoteSpec('[代码: swift func foo()]'), { kind: 'code', label: 'swift func foo()' });
   assert.deepEqual(parseQuoteSpec('[代码]'), { kind: 'code', label: '' });
-  assert.deepEqual(parseQuoteSpec('开头标题 … 结尾正文'), { kind: 'anchor', head: '开头标题', tail: '结尾正文' });
-  assert.deepEqual(parseQuoteSpec('旧版截断引文…'), { kind: 'prefix', prefix: '旧版截断引文' });
+  assert.deepEqual(parseQuoteSpec('开头标题 … 结尾正文'), { kind: 'anchor', text: '开头标题 … 结尾正文', splits: [{ head: '开头标题', tail: '结尾正文' }] });
+  const legacy80 = '旧'.repeat(79) + '…';
+  assert.deepEqual(parseQuoteSpec(legacy80), { kind: 'prefix', text: legacy80, prefix: '旧'.repeat(79) });
+  // A short quote that just ends in "…" is the text as written, not the old cut.
+  assert.deepEqual(parseQuoteSpec('and so on…'), { kind: 'exact', text: 'and so on…' });
   // Chinese ellipsis …… should NOT be treated as legacy single-ellipsis truncation
   assert.deepEqual(parseQuoteSpec('中文省略号……'), { kind: 'exact', text: '中文省略号……' });
   assert.deepEqual(parseQuoteSpec('增长了 38%'), { kind: 'exact', text: '增长了 38%' });
@@ -54,11 +57,11 @@ test('matchQuoteInText matches exact, legacy prefix, cross-block anchor, and par
   assert.ok(partial && partial.partial);
   assert.equal(windowText.slice(partial.start, partial.end), '性能指标。');
 
-  // Legacy trailing … prefix
-  const legacy = parseQuoteSpec('第一段介绍了核心…');
-  const legHit = matchQuoteInText(windowText, legacy);
+  // Legacy trailing … prefix (exactly the old cut length)
+  const longText = '甲'.repeat(100);
+  const legHit = matchQuoteInText(longText, parseQuoteSpec('甲'.repeat(79) + '…'));
   assert.ok(legHit);
-  assert.equal(windowText.slice(legHit.start, legHit.end), '第一段介绍了核心');
+  assert.equal(legHit.end - legHit.start, 79);
 
   // Completely gone text -> null
   assert.equal(matchQuoteInText(windowText, parseQuoteSpec('完全不存在的原文')), null);
@@ -97,4 +100,33 @@ test('buildParticipants deduplicates, maps brands, appends working agents, and c
   const p2 = buildParticipants(['ruru', 'claude', 'codex', 'gemini'], ['codex'], 'ruru');
   assert.equal(p2.shown.length, 2);
   assert.equal(p2.overflow, 2);
+});
+
+test('matchQuoteInText keeps a quote that has its own " … " or ends in "…"', () => {
+  // Over 80 characters: head and tail, with " … " already in the head.
+  const text = 'Wait … then we retry the request until it succeeds, and log every attempt so that the failure is visible.';
+  const quote = 'Wait … then we retry the request unti … log every attempt so that the failure is visible.';
+  const hit = matchQuoteInText(text, parseQuoteSpec(quote));
+  assert.ok(hit && !hit.partial);
+  assert.equal(hit.start, 0);
+  assert.equal(hit.end, text.length);
+  // Up to 80 characters, written as it is.
+  const short = matchQuoteInText('and so on… then more', parseQuoteSpec('and so on…'));
+  assert.equal(short.end - short.start, 'and so on…'.length);
+  const verbatim = matchQuoteInText('x a … b y', parseQuoteSpec('a … b'));
+  assert.deepEqual([verbatim.start, verbatim.end, verbatim.partial], [2, 7, false]);
+});
+
+test('matchQuoteInText in a lookback window only takes a match that ends in the anchor block', () => {
+  // Paragraph 2 and paragraph 5 both say 缓存策略; the anchor block is paragraph 5, rewritten without it.
+  const text = '第二段讲了缓存策略。 第三段。 第五段改写过了。';
+  const anchorStart = text.indexOf('第五段');
+  assert.equal(matchQuoteInText(text, parseQuoteSpec('缓存策略'), anchorStart), null);
+  // When the anchor block has it, the last match is taken.
+  const both = '缓存策略在前。 后面也有缓存策略。';
+  const hit = matchQuoteInText(both, parseQuoteSpec('缓存策略'), both.indexOf('后面'));
+  assert.equal(hit.start, both.lastIndexOf('缓存策略'));
+  // A match that starts before the anchor block and ends in it is a cross-block selection.
+  const cross = matchQuoteInText('甲段结尾 乙段开头', parseQuoteSpec('结尾 乙段'), 5);
+  assert.ok(cross && !cross.partial);
 });

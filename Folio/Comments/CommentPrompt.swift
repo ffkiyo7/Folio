@@ -137,6 +137,6 @@ enum CommentPrompt {
     }
 
     private static func needsQuoting(_ path: String) -> Bool {
-        path.contains { $0.isWhitespace || "\"'`$\\()&;|<>?*[]!".contains($0) }
+        path.contains { $0.isWhitespace || "\"'`$\\()&;|<>?*[]!{}#~=%^".contains($0) }
     }
 }

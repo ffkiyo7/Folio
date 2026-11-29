@@ -118,6 +118,15 @@ final class KaniFormatTests: XCTestCase {
         XCTAssertFalse(CommentThreads.same(t, in: "a\n\nb"))
     }
 
+    /// A block pasted twice (or two from a merge) has the same id: reading it again must not crash.
+    func testRepeatedIdsDontCrash() {
+        let block = "<!-- kani #a3f9 open\n@ruru: x\n-->"
+        let text = "p\n\n\(block)\n\n\(block.replacingOccurrences(of: "a3f9", with: "A3F9"))\n"
+        let threads = KaniFormat.parse(text).threads
+        XCTAssertEqual(threads.map(\.id), ["a3f9", "a3f9"])
+        XCTAssertEqual(CommentThreads.byID(threads)["a3f9"]?.lines, threads[0].lines)
+    }
+
     func testReopenFindsTheQuote() {
         let text = "intro\n\n这一季度的活跃用户增长了 38%。\n\nend"
         XCTAssertEqual(KaniFormat.reopenLine(text, quote: "增长了 38%", line: 0), 2)

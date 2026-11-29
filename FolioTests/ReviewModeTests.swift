@@ -191,6 +191,42 @@ final class ReviewModeUnitTests: XCTestCase {
         XCTAssertEqual(afterStop.map(\.agent), ["codex"])
     }
 
+    func testStopTakesOnlyThatAgentAndNamesNeverShareAFile() throws {
+        let root = folder.url.appendingPathComponent("activity-names", isDirectory: true)
+        let doc = folder.write("names.md", "x\n")
+        for agent in ["claude", "claude-code", "小明", "小红"] {
+            XCTAssertNotNil(CommentActivityStore.start(file: doc, agent: agent, threadId: nil, root: root))
+            XCTAssertNotNil(CommentActivityStore.start(file: doc, agent: agent, threadId: "a3f9", root: root))
+        }
+        XCTAssertNotEqual(CommentActivityStore.slug("小明"), CommentActivityStore.slug("小红"))
+        XCTAssertEqual(CommentActivityStore.slug("Claude"), "claude")
+        XCTAssertEqual(CommentActivityStore.load(file: doc, root: root).count, 8)
+
+        CommentActivityStore.stop(file: doc, agent: "claude", threadId: nil, root: root)
+        CommentActivityStore.stop(file: doc, agent: "小明", threadId: nil, root: root)
+        XCTAssertEqual(Set(CommentActivityStore.load(file: doc, root: root).map(\.agent)), ["claude-code", "小红"])
+        CommentActivityStore.stop(file: doc, agent: "claude-code", threadId: nil, root: root)
+        CommentActivityStore.stop(file: doc, agent: "小红", threadId: nil, root: root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: CommentActivityStore.directory(for: doc, root: root).path), "empty, removed")
+    }
+
+    func testPromptQuotesPathsTheShellWouldExpand() {
+        let t = KaniThread(id: "a3f9", status: .open, quote: "q", messages: [.init(author: "ruru", date: nil, text: "fix")], lines: 0..<3)
+        let prompt = CommentPrompt.build(path: "/Users/me/{draft,final}/x.md", threads: [t], single: true, language: .en,
+                                         conventionFile: nil, cliInstalled: true) ?? ""
+        XCTAssertTrue(prompt.contains("folio comments start '/Users/me/{draft,final}/x.md' a3f9"), prompt)
+    }
+
+    func testThePinnedBaselineOutlivesTheLimits() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        func r(_ hash: String, _ age: TimeInterval, pinned: Bool = false, size: Int = 10) -> LocalSnapshots.Record {
+            LocalSnapshots.Record(path: "/a.md", hash: hash, taken: now.addingTimeInterval(-age), size: size, added: 0, removed: 0, pinned: pinned)
+        }
+        let records = [r("new", 0), r("mid", 10), r("base", 20, pinned: true), r("old", 30)]
+        XCTAssertEqual(Set(LocalSnapshots.expired(records, now: now, perFile: 1).map(\.hash)), ["mid", "old"])
+        XCTAssertEqual(Set(LocalSnapshots.expired(records, now: now, maxBytes: 15).map(\.hash)), ["mid", "old"])
+    }
+
     func testActivityExplicitPIDLivenessAndTimeout() throws {
         let activityRoot = folder.url.appendingPathComponent("activity-pid", isDirectory: true)
         let doc = folder.write("pid.md", "# Test\n")
@@ -229,7 +265,7 @@ final class ReviewModeUnitTests: XCTestCase {
         await snapshots.record(doc, text: "v1\n", now: t0, force: false)
         await snapshots.record(doc, text: "v2\n", now: t0.addingTimeInterval(10), force: false)
         // Forced baseline at t+20s must NOT overwrite v2 (even within 60s)
-        await snapshots.record(doc, text: "baseline\n", now: t0.addingTimeInterval(20), force: true)
+        await snapshots.record(doc, text: "baseline\n", now: t0.addingTimeInterval(20), pin: true)
         // Normal agent write at t+30s must NOT overwrite the pinned baseline
         await snapshots.record(doc, text: "after-agent\n", now: t0.addingTimeInterval(30), force: false)
 
@@ -277,8 +313,6 @@ final class ReviewModeEndToEndTests: XCTestCase {
         尾声内容。
         """
         let url = folder.write("design.md", initial)
-        let activityDir = folder.url.appendingPathComponent("e2e-activity", isDirectory: true)
-        let activity = CommentActivity(root: activityDir)
 
         let model = ReaderModel(url: url)
         let controller = ReaderWindowController(model: model)
@@ -286,8 +320,7 @@ final class ReviewModeEndToEndTests: XCTestCase {
         self.controller = controller
         await waitUntil("loaded") { model.content == .text }
 
-        // Attach isolated CommentActivity via a fresh CommentThreads test or default shared root?
-        // Use the pane's actual CommentThreads + CommentActivity.shared with unique temp file path.
+        // CommentActivity.shared writes under a throwaway root in tests (CommentActivityStore.defaultRoot).
         let comments = model.focused.comments
         model.toggleReviewMode()
         XCTAssertTrue(model.reviewMode)
@@ -324,8 +357,23 @@ final class ReviewModeEndToEndTests: XCTestCase {
             comments.workingAgents(for: comments.open[1]).count == 1
         }
 
-        // Agent answers and marks ONLY thread #1 done -> thread #1 drops working, thread #2 keeps it
-        let diskAfter1 = try String(contentsOf: url, encoding: .utf8)
+        // Agent asks back on thread #2 without marking it done -> it leaves working, and stays out after the agent
+        // renews its document-level `start`.
+        let asked = try String(contentsOf: url, encoding: .utf8)
+            .replacingOccurrences(of: "这里改成常量\n-->", with: "这里改成常量\n@claude: 改成哪个名字？\n-->")
+        folder.replaceAtomically("design.md", asked)
+        await waitUntil("question read") { comments.open.first { $0.id == id2 }?.messages.count == 2 }
+        let question = try XCTUnwrap(comments.open.first { $0.id == id2 })
+        XCTAssertTrue(comments.workingAgents(for: question).isEmpty, "answered, though still open")
+        XCTAssertEqual(comments.workingAgents(for: try XCTUnwrap(comments.open.first { $0.id == id1 })).map(\.agent), ["claude"])
+        let firstStart = comments.docWorking.first?.startedAt
+        _ = CommentActivityStore.start(file: url, agent: "claude", threadId: nil, now: .now.addingTimeInterval(1))
+        CommentActivity.shared.refreshAll()
+        await waitUntil("renewed") { comments.docWorking.count == 1 && comments.docWorking.first?.startedAt != firstStart }
+        XCTAssertTrue(comments.workingAgents(for: question).isEmpty, "a renewed start doesn't bring it back")
+
+        // Agent answers and marks ONLY thread #1 done -> thread #1 drops working
+        let diskAfter1 = asked
             .replacingOccurrences(of: "这里是一段需要核对的说明文字。", with: "这里是一段已补充边界条件的说明文字。")
             .replacingOccurrences(of: "<!-- kani #\(id1) open", with: "<!-- kani #\(id1) done")
             .replacingOccurrences(of: "请补充边界条件\n-->", with: "请补充边界条件\n@claude: 已补充。\n-->")
@@ -335,21 +383,21 @@ final class ReviewModeEndToEndTests: XCTestCase {
         }
         XCTAssertTrue(comments.needsAttention)
         XCTAssertTrue(comments.workingAgents(for: comments.pending[0]).isEmpty, "done thread leaves working immediately")
-        XCTAssertEqual(comments.workingAgents(for: comments.open[0]).map(\.agent), ["claude"], "remaining open thread stays working")
 
         // Agent finishes thread #2 -> all threads done -> doc-level working auto-cleared!
         let diskAfter2 = diskAfter1
             .replacingOccurrences(of: "<!-- kani #\(id2) open", with: "<!-- kani #\(id2) done")
-            .replacingOccurrences(of: "这里改成常量\n-->", with: "这里改成常量\n@claude: 已改。\n-->")
+            .replacingOccurrences(of: "改成哪个名字？\n-->", with: "改成哪个名字？\n@claude: 已改。\n-->")
         folder.replaceAtomically("design.md", diskAfter2)
         await waitUntil("all done and doc working cleared") {
             comments.pending.count == 2 && comments.docWorking.isEmpty
         }
 
         // "查看改动" opens Timeline and selects the review baseline diff
+        let baseline = try XCTUnwrap(comments.reviewBaseline)
         comments.showDiff()
         await waitUntil("timeline diff opened against baseline") {
-            model.focused.timeline?.showingDiff == true
+            model.focused.timeline?.showingDiff == true && model.focused.timeline?.selected?.origin == .snapshot(baseline.hash)
         }
         model.focused.timeline?.closeDiff()
 
@@ -361,8 +409,6 @@ final class ReviewModeEndToEndTests: XCTestCase {
         XCTAssertFalse(finalText.contains("<!-- kani"))
         XCTAssertTrue(finalText.contains("已补充边界条件的说明文字"))
 
-        // Clean up activity dir
-        _ = activity
         CommentActivityStore.stop(file: url, agent: "claude", threadId: nil)
     }
 

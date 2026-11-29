@@ -101,40 +101,54 @@ const targetOf = (anchor) => {
   return el || (parent && parent.closest('[data-line]')) || null;
 };
 
-// Collect up to `maxPrev` previous sibling blocks (skipping .kani-anchor) plus `el` itself, in document order.
-const collectBlocks = (el, maxPrev = 8) => {
-  const blocks = [el];
-  let cur = el.previousElementSibling;
-  while (cur && blocks.length <= maxPrev) {
-    if (!cur.classList.contains('kani-anchor') && !cur.classList.contains('doc-date')) {
-      blocks.unshift(cur);
-    }
-    cur = cur.previousElementSibling;
+const isLookbackBlock = (b) => !b.classList.contains('kani-anchor') && !b.classList.contains('doc-date');
+
+// The lookback window for `el`: from the `maxPrev`-th `[data-line]` block before it in document order (not
+// counting the lists and items it is inside) to the end of `el`. A list item's window reaches the paragraph
+// before its list, and a nested item's its parent item's text.
+const lookbackStart = (el, maxPrev = 8) => {
+  const article = el.closest('.md') || root;
+  const all = Array.from(article.querySelectorAll('[data-line]')).filter(isLookbackBlock);
+  let k = all.indexOf(el);
+  if (k <= 0) return el;
+  let n = 0;
+  while (k > 0 && n < maxPrev) {
+    k--;
+    if (!all[k].contains(el)) n++;
   }
-  return blocks;
+  return all[k];
 };
 
-// Build a continuous text index across one or more blocks, inserting a virtual ' ' between blocks so
-// cross-block whitespace matches cleanly across <h2/> + <p/> boundaries.
-const indexBlocks = (blocks) => {
+const skipText = (n) => n.parentElement && n.parentElement.closest('.cb-tools, .katex-mathml, .kani-anchor');
+
+// A continuous text index over the text from the start of `from` to the end of `to`, with a virtual ' ' where
+// one block ends and the next begins, so a match can cross from an <h2> into a <p>. `anchorStart` is where the
+// text of `anchor` begins.
+const indexRange = (from, to, anchor) => {
+  const span = document.createRange();
+  span.setStartBefore(from);
+  span.setEndAfter(to);
   const nodes = [];
   let text = '';
-  for (let i = 0; i < blocks.length; i++) {
-    if (i > 0 && text.length > 0 && !/\s$/.test(text)) {
-      text += ' '; // virtual block boundary space (not mapped to a DOM text node)
+  let block = null;
+  let anchorStart = -1;
+  const walker = document.createTreeWalker(span.commonAncestorContainer, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (skipText(n) || !span.intersectsNode(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+  });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const b = n.parentElement && n.parentElement.closest('[data-line]');
+    if (b !== block) {
+      if (block && text.length > 0 && !/\s$/.test(text)) text += ' '; // virtual block boundary space
+      block = b;
     }
-    const walker = document.createTreeWalker(blocks[i], NodeFilter.SHOW_TEXT, {
-      acceptNode: (n) => (n.parentElement && n.parentElement.closest('.cb-tools, .katex-mathml')
-        ? NodeFilter.FILTER_REJECT
-        : NodeFilter.FILTER_ACCEPT)
-    });
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      nodes.push({ node: n, start: text.length, end: text.length + n.data.length });
-      text += n.data;
-    }
+    if (anchorStart < 0 && anchor && anchor.contains(n)) anchorStart = text.length;
+    nodes.push({ node: n, start: text.length, end: text.length + n.data.length });
+    text += n.data;
   }
-  return { text, nodes };
+  return { text, nodes, anchorStart: anchorStart < 0 ? text.length : anchorStart };
 };
+
+const indexBlocks = (blocks) => indexRange(blocks[0], blocks[blocks.length - 1], null);
 
 const rangeFromMatch = (index, match) => {
   const ns = index.nodes;
@@ -194,11 +208,12 @@ const findQuote = (el, quote) => {
     if (r) return { type: 'range', range: r };
   }
 
-  // 3. Multi-block lookback (up to 8 previous sibling blocks) for cross-block selections & head-tail anchors
-  const multiBlocks = collectBlocks(el, 8);
-  if (multiBlocks.length > 1) {
-    const multiIdx = indexBlocks(multiBlocks);
-    const multiHit = matchQuoteInText(multiIdx.text, spec);
+  // 3. Multi-block lookback (up to 8 blocks before it in document order) for cross-block selections & head-tail
+  // anchors. The match has to end in the anchor block: the same words in an earlier paragraph aren't it.
+  const from = lookbackStart(el, 8);
+  if (from !== el) {
+    const multiIdx = indexRange(from, el, el);
+    const multiHit = matchQuoteInText(multiIdx.text, spec, multiIdx.anchorStart);
     if (multiHit) {
       const r = rangeFromMatch(multiIdx, multiHit);
       if (r) return { type: 'range', range: r };
@@ -242,6 +257,42 @@ const buildAvatarHTML = (p) => {
   const initial = esc((p.name || '?').slice(0, 1).toUpperCase());
   const cls = p.isMe ? 'kani-av-me' : 'kani-av-other';
   return `<span class="kani-av ${cls}${workingCls}" title="${esc(p.name)}">${initial}</span>`;
+};
+
+// Elements that scroll sideways on their own: a highlight inside one is cut to what it shows.
+const SCROLLERS = '.codeblock pre, .table-wrap, .katex-display';
+
+// The line boxes of the text in `range`, never the border box of an element it wholly contains (which
+// Range.getClientRects also returns, and which would paint a whole paragraph as one block). Each text node's
+// boxes are cut to the scrolling element it is in.
+const textRects = (range) => {
+  const out = [];
+  const container = range.commonAncestorContainer;
+  const nodes = [];
+  if (container.nodeType === 3) {
+    nodes.push(container);
+  } else {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (skipText(n) || !range.intersectsNode(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+  }
+  for (const n of nodes) {
+    const sub = document.createRange();
+    sub.selectNodeContents(n);
+    if (n === range.startContainer) sub.setStart(n, range.startOffset);
+    if (n === range.endContainer) sub.setEnd(n, range.endOffset);
+    if (sub.collapsed) continue;
+    const scroller = n.parentElement && n.parentElement.closest(SCROLLERS);
+    const clip = scroller ? scroller.getBoundingClientRect() : null;
+    for (const r of sub.getClientRects()) {
+      if (!clip) { out.push(r); continue; }
+      const left = Math.max(r.left, clip.left), right = Math.min(r.right, clip.right);
+      const top = Math.max(r.top, clip.top), bottom = Math.min(r.bottom, clip.bottom);
+      if (right > left && bottom > top) out.push({ left, top, right, bottom, width: right - left, height: bottom - top });
+    }
+  }
+  return out;
 };
 
 const clearOverlays = () => {
@@ -299,7 +350,7 @@ export const applyComments = () => {
     const stateCls = (c.pending ? ' pending' : ' open') + (isActive ? ' active' : '');
 
     if (target && target.type === 'range') {
-      const bands = mergeLineRects(Array.from(target.range.getClientRects()));
+      const bands = mergeLineRects(textRects(target.range));
       if (bands.length) firstBox = bands[0];
       for (const b of bands) {
         const left = b.left - 3;
@@ -412,6 +463,12 @@ if (document.fonts && document.fonts.ready) {
 window.addEventListener('resize', () => {
   if (reviewMode && list.length) scheduleApplyComments();
 });
+
+// A code block, table or formula scrolled sideways: its highlights move with it (scroll doesn't bubble, so
+// this listens in the capture phase; the page's own scroll needs nothing, the marks are in page coordinates).
+document.addEventListener('scroll', (e) => {
+  if (e.target !== document && reviewMode && list.length) scheduleApplyComments();
+}, true);
 
 // MARK: Swift Bridge APIs
 

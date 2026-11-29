@@ -100,8 +100,10 @@ final class CommentThreads {
         return out
     }
 
+    /// Per agent, not per `start`: running `start` again renews the entry, and the threads it already answered
+    /// stay answered.
     private static func docKey(_ entry: CommentActivityStore.Entry) -> String {
-        "\(entry.agent.lowercased())@\(entry.startedAt)"
+        entry.agent.lowercased()
     }
 
     // MARK: Following the text
@@ -145,7 +147,7 @@ final class CommentThreads {
     }
 
     private func activityChanged(_ entries: [CommentActivityStore.Entry]) {
-        // Prune stale docCompletedThreads keys for sessions that are no longer active.
+        // An agent's answered threads are forgotten once its document-level entry is gone.
         let liveDocKeys = Set(entries.filter { $0.threadId == nil }.map(Self.docKey))
         docCompletedThreads = docCompletedThreads.filter { liveDocKeys.contains($0.key) }
         if entries != working {
@@ -175,10 +177,15 @@ final class CommentThreads {
         send()
     }
 
+    /// Ids can repeat (a block pasted twice, a git merge, `#A3F9` next to `#a3f9`): the first one is taken.
+    nonisolated static func byID(_ threads: [KaniThread]) -> [String: KaniThread] {
+        Dictionary(threads.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Auto-dismisses working entries when an external write adds a non-me reply or marks a thread `done` (§3.3, §3.4).
     private func dismissWorkingIfAnswered(from old: [KaniThread], to new: [KaniThread]) {
         guard let url = fileURL else { return }
-        let oldByID = Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) })
+        let oldByID = Self.byID(old)
         var anyAgentProgress = false
         var touched = false
         let activeDocs = working.filter { $0.threadId == nil }
@@ -362,20 +369,26 @@ final class CommentThreads {
     }
 
     /// Batch confirm all `done` threads in a single atomic file write + single SQLite transaction (§4 step 5).
+    /// What is archived is each block as it was in the text it was taken out of (see `resolve`).
     @discardableResult
     func resolveAllDone() -> Bool {
         let done = pending
         guard let path, !done.isEmpty else { return false }
-        var taken = KaniFormat.ids(lastText ?? "")
         var kept: [KaniThread] = []
-        for t in done {
-            let full = KaniFormat.full(t, taken: taken)
-            taken.insert(full.id)
-            kept.append(full)
-        }
         let ids = Set(done.map(\.id))
         removing.formUnion(ids)
-        if apply("全部确认", { text in KaniFormat.removing(ids, in: text) }) {
+        let ok = apply("全部确认") { text in
+            let present = done.filter { Self.same($0, in: text) }
+            let found = KaniFormat.parse(text).threads.filter { t in present.contains { $0.id == t.id } }
+            var taken = KaniFormat.ids(text)
+            kept = found.map { t in
+                let full = KaniFormat.full(t, taken: taken)
+                taken.insert(full.id)
+                return full
+            }
+            return KaniFormat.removing(Set(present.map(\.id)), in: text)
+        }
+        if ok {
             CommentStore.archiveAll(kept, path: path)
             archived = CommentStore.archived(path)
             if let active = activePopoverID, ids.contains(active) { CommentPopover.close() }
@@ -488,7 +501,7 @@ final class CommentThreads {
         let text = currentText ?? ""
         let taken = Date.now
         reviewBaseline = Timeline.Baseline(hash: LocalSnapshots.hash(text), taken: taken)
-        snapshots.note(url, text: text, force: true, taken: taken)
+        snapshots.note(url, text: text, force: true, pin: true, taken: taken)
         Pasteboard.copy(prompt)
         pane.owner?.showCopied(CommentPrompt.toast(for: targets, single: isSingle))
         return true
