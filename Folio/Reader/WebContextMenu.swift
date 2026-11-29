@@ -30,7 +30,7 @@ enum WebContextMenu {
         } else if isSelection {
             selectionMenu(menu, text: context.text, system: system, model: model)
         } else {
-            blankMenu(menu, model: model)
+            blankMenu(menu, context: context, model: model)
         }
     }
 
@@ -104,7 +104,11 @@ enum WebContextMenu {
         menu.addItem(shareItem([url]))
     }
 
-    private static func blankMenu(_ menu: NSMenu, model: ReaderModel) {
+    private static func blankMenu(_ menu: NSMenu, context: WebBridge.ContextInfo, model: ReaderModel) {
+        if context.hasCommentTarget && model.focused.comments.available {
+            menu.addItem(ActionMenuItem("评论…", shortcut: .comment) { model.focused.commentOnSelection() })
+            menu.addItem(.separator())
+        }
         let fm = FileManagerApp.current
         menu.addItem(ActionMenuItem("拷贝路径", shortcut: .copyPath) { model.copyPath() })
         menu.addItem(ActionMenuItem("拷贝文件名", shortcut: .copyFileName) { model.copyFileName() })

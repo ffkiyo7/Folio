@@ -110,6 +110,13 @@ final class Store {
                 execute("PRAGMA user_version = 3")
             }
         }
+        if version < 4 {
+            // Review mode: forced baseline snapshots are pinned so the 60 s coalesce rule never overwrites them.
+            transaction {
+                execute("ALTER TABLE snapshots ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                execute("PRAGMA user_version = 4")
+            }
+        }
     }
 
     // MARK: Statements

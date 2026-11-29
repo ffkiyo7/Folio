@@ -27,10 +27,25 @@ enum PageMessage: Equatable {
     case annotationLeft(String)
     /// The annotation bar's 拷贝.
     case copySelection
-    /// 评论 on the selection: the block's source line, the selected text and where it is in the view.
-    case comment(line: Int, quote: String, rect: CGRect)
-    /// A comment's bubble.
-    case commentClicked(String)
+    /// Metadata for a new comment triggered from the web page (text selection, image, or codeblock).
+    struct CommentDraft: Equatable {
+        var startLine: Int
+        var endLine: Int
+        var kind: KaniFormat.QuoteKind = .text
+        var quote: String
+        var alt: String?
+        var filename: String?
+        var disambiguate = false
+        var language: String?
+        var rect: CGRect
+    }
+
+    /// 评论 on the selection/image/codeblock: source lines, kind, text/metadata and viewport rect.
+    case comment(CommentDraft)
+    /// A comment's avatar cluster or highlight mark was clicked, with its viewport rect for NSPopover anchoring.
+    case commentClicked(id: String, rect: CGRect)
+    /// The page scrolled beyond threshold while a comment popover/composer may be open.
+    case dismissCommentPopover
     /// The threads whose quote isn't in the text any more (it was edited).
     case commentsPlaced(missing: [String])
     case error(message: String, location: String)
@@ -46,8 +61,9 @@ enum PageMessage: Equatable {
 
 extension PageMessage: Decodable {
     private enum Key: String, CodingKey {
-        case type, items, id, line, delta, href, rawHref, newWindow, text, message, `where`, top, height, view
+        case type, items, id, line, startLine, endLine, kind, delta, href, rawHref, newWindow, text, message, `where`, top, height, view
         case quote, prefix, suffix, color, withNote, found, missing, x, y, w, h
+        case alt, filename, disambiguate, language, hasCommentTarget
     }
 
     init(from decoder: Decoder) throws {
@@ -70,7 +86,8 @@ extension PageMessage: Decodable {
         case "context":
             self = .context(WebBridge.ContextInfo(href: try c.decodeIfPresent(String.self, forKey: .href),
                                                   rawHref: try c.decodeIfPresent(String.self, forKey: .rawHref),
-                                                  text: try c.decodeIfPresent(String.self, forKey: .text) ?? ""))
+                                                  text: try c.decodeIfPresent(String.self, forKey: .text) ?? "",
+                                                  hasCommentTarget: try c.decodeIfPresent(Bool.self, forKey: .hasCommentTarget) ?? false))
         case "scroll":
             self = .scroll(try c.decode(Double.self, forKey: .top))
         case "metrics":
@@ -96,11 +113,27 @@ extension PageMessage: Decodable {
             self = .copySelection
         case "comment":
             func d(_ k: Key) throws -> Double { try c.decodeIfPresent(Double.self, forKey: k) ?? 0 }
-            self = .comment(line: try c.decodeIfPresent(Int.self, forKey: .line) ?? 0,
-                            quote: try c.decodeIfPresent(String.self, forKey: .quote) ?? "",
-                            rect: CGRect(x: try d(.x), y: try d(.y), width: try d(.w), height: try d(.h)))
+            let line = try c.decodeIfPresent(Int.self, forKey: .line) ?? 0
+            let startLine = try c.decodeIfPresent(Int.self, forKey: .startLine) ?? line
+            let endLine = try c.decodeIfPresent(Int.self, forKey: .endLine) ?? line
+            let kind = (try c.decodeIfPresent(String.self, forKey: .kind)).flatMap(KaniFormat.QuoteKind.init(rawValue:)) ?? .text
+            self = .comment(CommentDraft(
+                startLine: startLine,
+                endLine: endLine,
+                kind: kind,
+                quote: try c.decodeIfPresent(String.self, forKey: .quote) ?? "",
+                alt: try c.decodeIfPresent(String.self, forKey: .alt),
+                filename: try c.decodeIfPresent(String.self, forKey: .filename),
+                disambiguate: try c.decodeIfPresent(Bool.self, forKey: .disambiguate) ?? false,
+                language: try c.decodeIfPresent(String.self, forKey: .language),
+                rect: CGRect(x: try d(.x), y: try d(.y), width: try d(.w), height: try d(.h))
+            ))
         case "commentClicked":
-            self = .commentClicked(try c.decode(String.self, forKey: .id))
+            func d(_ k: Key) throws -> Double { try c.decodeIfPresent(Double.self, forKey: k) ?? 0 }
+            let rect = CGRect(x: try d(.x), y: try d(.y), width: try d(.w), height: try d(.h))
+            self = .commentClicked(id: try c.decode(String.self, forKey: .id), rect: rect)
+        case "dismissCommentPopover":
+            self = .dismissCommentPopover
         case "commentsPlaced":
             self = .commentsPlaced(missing: try c.decodeIfPresent([String].self, forKey: .missing) ?? [])
         case "error":
@@ -147,8 +180,12 @@ enum PageCall {
     case clearSearch
     /// Mark the first hit of `query` on a source line (folder search).
     case reveal(line: Int, query: String)
-    /// The comments to underline: [{id, line, quote, count, unread, pending}] (CommentThreads.send).
-    case setComments([[String: Any]])
+    /// The comments to render in review mode: items, cached user avatar data URL, and currently active popover id.
+    case setComments([[String: Any]], userAvatar: String?, active: String?)
+    /// Global review mode toggle: off clears all marks and avatar clusters.
+    case setReviewMode(Bool)
+    /// Highlights the active thread's mark & avatar cluster while its native popover is open.
+    case setActiveComment(String?)
     /// The selection as a new comment: the page answers with a "comment" message.
     case commentSelection
     case scrollToComment(String)
@@ -174,6 +211,8 @@ enum PageCall {
         case .clearSearch: "Folio.clearSearch()"
         case .reveal: "Folio.reveal(p)"
         case .setComments: "Folio.setComments(p)"
+        case .setReviewMode: "Folio.setReviewMode(p)"
+        case .setActiveComment: "Folio.setActiveComment(p)"
         case .commentSelection: "Folio.commentSelection()"
         case .scrollToComment: "Folio.scrollToComment(p)"
         }
@@ -198,7 +237,16 @@ enum PageCall {
         case .pick(let index): ["p": index]
         case .clearSearch: [:]
         case .reveal(let line, let query): ["p": ["line": line, "query": query]]
-        case .setComments(let items): ["p": items]
+        case .setComments(let items, let userAvatar, let active):
+            [
+                "p": [
+                    "items": items,
+                    "userAvatar": userAvatar as Any? ?? NSNull(),
+                    "active": active as Any? ?? NSNull()
+                ] as [String: Any]
+            ]
+        case .setReviewMode(let on): ["p": on]
+        case .setActiveComment(let id): ["p": id as Any? ?? NSNull()]
         case .commentSelection: [:]
         case .scrollToComment(let id): ["p": id]
         }

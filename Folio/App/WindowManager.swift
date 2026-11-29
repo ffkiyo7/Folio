@@ -158,6 +158,21 @@ final class ReaderWindow: NSWindow, NSDraggingDestination {
         titlebarObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
+    /// Only expose the window's undo manager while an NSText responder is active; otherwise pressing ⌘Z in the
+    /// read-only WebView can pop an unretained target belonging to a SwiftUI TextField/TextEditor already deallocated.
+    override var undoManager: UndoManager? {
+        firstResponder is NSText ? super.undoManager : nil
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let wasText = firstResponder is NSText
+        let ok = super.makeFirstResponder(responder)
+        if ok && wasText && !(firstResponder is NSText) {
+            super.undoManager?.removeAllActions()
+        }
+        return ok
+    }
+
     /// The traffic lights in the middle of the header's band, their first one 19 pt in (macOS 27 kit), instead of at
     /// the top of the 28 pt title bar: the title bar's container is stretched to the header's height and the buttons
     /// moved down. AppKit lays the title bar out again on its own (resizing, full screen), so this runs again then.

@@ -14,8 +14,10 @@ enum CommentConvention {
     - 改完评论说的内容后，把第一行的 `open` 改成 `done`，由作者在 Folio 里确认。
     - 不要删除评论块，也不要改别人写的行；提交时评论块可以一起提交。
     - 新建评论用同样的格式，放在被评论的块后面、前后各空一行；id 是 4 位小写字母或数字，同一个文件里不重复。
-    - 也可以用命令行：`folio comments list`、`folio comments reply <文件> <id> "内容" --as <名字>`、`folio comments resolve <文件> <id>`。
+    - 也可以用命令行：`folio comments list`、`folio comments start <文件> [id] --as <名字>`、`folio comments stop <文件> [id] --as <名字>`、`folio comments reply <文件> <id> "内容" --as <名字>`、`folio comments resolve <文件> <id>`。
     """
+
+    static let conventionFiles = ["AGENTS.md", "CLAUDE.md"]
 
     /// Where the paragraph goes: AGENTS.md at the root of the file's repository or worktree, else beside the file.
     static func target(for file: URL) -> URL {
@@ -23,10 +25,27 @@ enum CommentConvention {
         return root.appendingPathComponent("AGENTS.md")
     }
 
+    /// Returns the name of the first convention file (`AGENTS.md` or `CLAUDE.md`) in the repository/worktree root
+    /// (or file's folder when not in git) that already contains the kani comment convention; nil if none matches.
+    static func detect(for file: URL) -> String? {
+        let root = GitHistory.repository(for: file) ?? file.deletingLastPathComponent()
+        for name in conventionFiles {
+            let url = root.appendingPathComponent(name)
+            if let content = try? String(contentsOf: url, encoding: .utf8), hasConvention(content) {
+                return name
+            }
+        }
+        return nil
+    }
+
+    static func hasConvention(_ content: String) -> Bool {
+        content.contains(heading) || content.contains("<!-- kani #<id>")
+    }
+
     /// `existing` with the paragraph at the end; nil when it already has it.
     static func appended(to existing: String?) -> String? {
         guard let existing, !existing.isEmpty else { return text + "\n" }
-        if existing.contains(heading) || existing.contains("<!-- kani #<id>") { return nil }
+        if hasConvention(existing) { return nil }
         let body = existing.hasSuffix("\n") ? existing : existing + "\n"
         return body + "\n" + text + "\n"
     }

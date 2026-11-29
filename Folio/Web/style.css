@@ -28,6 +28,13 @@
   --chg-bg: rgba(255, 204, 0, 0.16);
   --gap: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.045) 0 4px, transparent 4px 8px);
   --line-no: rgba(29, 29, 31, 0.3);
+  --kani-open: rgba(217, 155, 58, 0.22);
+  --kani-open-active: rgba(217, 155, 58, 0.32);
+  --kani-open-ring: rgba(217, 155, 58, 0.58);
+  --kani-done: rgba(142, 142, 147, 0.14);
+  --kani-done-active: rgba(142, 142, 147, 0.24);
+  --kani-done-line: rgba(142, 142, 147, 0.52);
+  --kani-blend: multiply;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --body-font: var(--sans);
@@ -66,6 +73,13 @@
     --chg-bg: rgba(255, 214, 10, 0.14);
     --gap: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 4px, transparent 4px 8px);
     --line-no: rgba(245, 245, 247, 0.32);
+    --kani-open: rgba(217, 155, 58, 0.26);
+    --kani-open-active: rgba(217, 155, 58, 0.36);
+    --kani-open-ring: rgba(235, 174, 76, 0.65);
+    --kani-done: rgba(174, 174, 178, 0.16);
+    --kani-done-active: rgba(174, 174, 178, 0.26);
+    --kani-done-line: rgba(174, 174, 178, 0.55);
+    --kani-blend: normal;
   }
 }
 
@@ -335,23 +349,121 @@ body.stale .hljs-title, body.stale .hljs-type, body.stale .hljs-attr { color: in
 #ann-bar .act { height: 28px; padding: 0 8px; border: none; border-radius: 14px; background: none; font: inherit; color: inherit; cursor: default; }
 #ann-bar .act:hover { background: var(--code-bg); }
 
-/* Comments (comments.js, Comments board): the text a thread is about, its bubble in the margin, and a block left
-   open by mistake. */
-::highlight(folio-comment) { background-color: var(--accent-soft); text-decoration: underline 1.5px var(--accent); text-underline-offset: 3px; }
-::highlight(folio-comment-done) { text-decoration: underline 1px var(--secondary); text-underline-offset: 3px; }
+/* Comments & Review Mode (comments.js, docs/review-mode-spec.md §1): rounded mark fills above .md text,
+   element outlines for images & codeblocks, participant avatar cluster pills, and review selection bubble. */
 #kani-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.kani-bubble {
-  position: absolute; display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border: none;
-  border-radius: 11px; background: var(--pill); box-shadow: var(--pill-shadow); color: var(--secondary);
-  font: 600 11px/22px var(--sans); cursor: default; white-space: nowrap;
+#kani-marks { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 2; }
+#kani-pins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; }
+
+.kani-mark {
+  position: absolute; border-radius: 4px; pointer-events: none; box-sizing: border-box;
+  mix-blend-mode: var(--kani-blend);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
-.kani-bubble:hover { color: var(--text); }
-.kani-bubble.unread { color: var(--accent); }
-.kani-bubble.unread::after {
-  content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; border-radius: 50%;
+.kani-mark.open { background-color: var(--kani-open); }
+.kani-mark.open.active { background-color: var(--kani-open-active); }
+.kani-mark.pending {
+  background-color: var(--kani-done);
+  border-bottom: 1px dashed var(--kani-done-line);
+}
+.kani-mark.pending.active { background-color: var(--kani-done-active); }
+
+.kani-mark.kani-mark-el { border-radius: 10px; mix-blend-mode: normal; }
+.kani-mark.kani-mark-el.open {
+  background-color: rgba(217, 155, 58, 0.11);
+  box-shadow: inset 0 0 0 1.5px var(--kani-open-ring);
+}
+.kani-mark.kani-mark-el.open.active {
+  background-color: rgba(217, 155, 58, 0.19);
+  box-shadow: inset 0 0 0 2px var(--kani-open-ring);
+}
+.kani-mark.kani-mark-el.pending {
+  background-color: var(--kani-done);
+  border-bottom: none;
+  box-shadow: inset 0 0 0 1.5px var(--kani-done-line);
+}
+
+.kani-pin {
+  position: absolute; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 5px 0 3px;
+  border: 1.5px solid transparent; border-radius: 12px; box-sizing: border-box;
+  background: var(--pill); box-shadow: var(--pill-shadow); color: var(--secondary);
+  -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+  font: 600 11px/20px var(--sans); cursor: default; white-space: nowrap;
+  user-select: none; -webkit-user-select: none;
+  transition: border-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+}
+.kani-pin:hover { color: var(--text); }
+.kani-pin.active { border-color: var(--accent); color: var(--text); }
+.kani-pin.pending { opacity: 0.72; }
+.kani-pin.pending.active, .kani-pin.pending:hover { opacity: 1; }
+.kani-pin.unread::after {
+  content: ''; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%;
   background: var(--accent); box-shadow: 0 0 0 1.5px var(--bg, #fff);
 }
-.kani-bubble.pending { opacity: 0.6; }
+
+.kani-avs { display: inline-flex; align-items: center; }
+.kani-av {
+  position: relative; width: 18px; height: 18px; border-radius: 50%; overflow: visible;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #FFFFFF; font: 700 9.5px/1 var(--sans);
+  box-shadow: 0 0 0 1.5px var(--bg, #fff);
+}
+.kani-av + .kani-av { margin-left: -4px; }
+.kani-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.kani-av-me { background: var(--accent); }
+.kani-av-claude { background: #D97757; }
+.kani-av-codex { background: #202123; }
+.kani-av-gemini { background: linear-gradient(135deg, #4E79FF, #8B5CF6); }
+.kani-av-cursor { background: #4F46E5; }
+.kani-av-other { background: #AF52DE; }
+.kani-av.working::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 50%;
+  border: 1.5px solid currentColor; color: var(--accent);
+  animation: kani-pulse 1.5s ease-in-out infinite; pointer-events: none;
+}
+.kani-av-claude.working::after { color: #D97757; }
+.kani-av-codex.working::after { color: #8E8E93; }
+.kani-av-gemini.working::after { color: #6E7BF2; }
+.kani-av-cursor.working::after { color: #6366F1; }
+.kani-av-other.working::after { color: #AF52DE; }
+@keyframes kani-pulse {
+  0%, 100% { opacity: 0.28; transform: scale(0.96); }
+  50% { opacity: 0.9; transform: scale(1.12); }
+}
+
+.kani-more { font: 600 10px/1 var(--sans); color: var(--secondary); padding-right: 2px; }
+.kani-check { display: inline-flex; align-items: center; color: var(--secondary); padding-right: 1px; }
+
+/* Single-button "评论" bubble in review mode (D7) */
+#kani-sel-btn {
+  position: fixed; z-index: 21; display: inline-flex; align-items: center; gap: 5px;
+  height: 32px; padding: 0 12px; border: none; border-radius: 16px;
+  background: var(--pill); box-shadow: var(--pill-shadow); color: var(--text);
+  -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+  font: 600 12.5px var(--sans); cursor: default; user-select: none; -webkit-user-select: none;
+}
+#kani-sel-btn:hover { color: var(--accent); }
+#kani-sel-btn[hidden] { display: none; }
+
+/* Image & codeblock comment triggers (visible only in review mode) */
+#kani-img-btn {
+  position: fixed; z-index: 19; width: 26px; height: 26px; padding: 0; border: none; border-radius: 13px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pill); box-shadow: var(--pill-shadow); color: var(--secondary);
+  -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%);
+  cursor: default;
+}
+#kani-img-btn:hover { color: var(--accent); }
+#kani-img-btn[hidden] { display: none; }
+
+.md .cb-comment {
+  display: none; width: 28px; height: 28px; padding: 0;
+  align-items: center; justify-content: center;
+  border: none; border-radius: 7px; background: transparent; color: var(--secondary);
+}
+body.review-mode .md .cb-comment { display: flex; }
+.md .cb-comment:hover { background: var(--code-bg); color: var(--accent); }
+
 .kani-flash { animation: kani-flash 1.4s ease-out; border-radius: 6px; }
 @keyframes kani-flash { 0%, 30% { background-color: var(--accent-soft); } 100% { background-color: transparent; } }
 .md pre.kani-broken {

@@ -117,11 +117,16 @@ nonisolated enum MarkdownTable {
         }
     }
 
-    /// Lining up the table at `location`; nil when it already is, or it isn't one.
-    static func align(_ text: NSString, at location: Int, selection: NSRange) -> TextEdit? {
+    /// Auto-aligning a table wider than the 80-character editor column wraps delimiter rows across many lines
+    /// and makes wide Markdown tables unreadable; leave those tables compact as written.
+    static let maxAutoAlignWidth = 80
+
+    /// Lining up the table at `location`; nil when it already is, exceeds `maxWidth`, or isn't a table.
+    static func align(_ text: NSString, at location: Int, selection: NSRange, maxWidth: Int? = maxAutoAlignWidth) -> TextEdit? {
         guard let table = table(text, at: location) else { return nil }
         let new = aligned(table.lines)
         guard new != table.lines else { return nil }
+        if let maxWidth, new.contains(where: { width($0) > maxWidth }) { return nil }
         let joined = new.joined(separator: "\n")
         let shift = joined.utf16.count - table.range.length
         var sel = selection

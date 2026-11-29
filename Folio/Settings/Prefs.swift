@@ -24,8 +24,17 @@ enum Prefs {
         static let editorSpellCheck = "editorSpellCheck"
         static let editorAlignTables = "editorAlignTables"
         static let commentAuthor = "commentAuthor"
+        static let reviewMode = "reviewMode"
+        static let commentPromptLanguage = "commentPromptLanguage"
         static let editorFocusMode = "editorFocusMode"
         static let editorTypewriter = "editorTypewriter"
+    }
+
+    enum CommentPromptLanguage: String, CaseIterable, Identifiable {
+        case zhHans = "zh-Hans"
+        case en = "en"
+        var id: String { rawValue }
+        var label: String { self == .zhHans ? "简体中文" : "English" }
     }
 
     /// Where the reading position goes after the file changes on disk.
@@ -134,6 +143,15 @@ enum Prefs {
         let name = (defaults.string(forKey: Key.commentAuthor) ?? "").trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"[\s:]"#, with: "", options: .regularExpression)
         return name.isEmpty ? "ruru" : name
+    }
+    /// App-wide review mode toggle, synced across windows (docs/review-mode-spec.md §1.1 D1).
+    static var reviewMode: Bool {
+        get { bool(Key.reviewMode, default: false) }
+        set { defaults.set(newValue, forKey: Key.reviewMode) }
+    }
+    /// Prompt template language for copying open comments to an Agent (docs/review-mode-spec.md §2.3 D4).
+    static var commentPromptLanguage: CommentPromptLanguage {
+        value(Key.commentPromptLanguage, default: .zhHans)
     }
     /// 100: the reading area is opaque; lower lets the desktop show through.
     static var windowOpacity: Double {

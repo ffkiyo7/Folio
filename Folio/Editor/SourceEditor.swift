@@ -123,6 +123,15 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
 
     isolated deinit {
         NotificationCenter.default.removeObserver(self)
+        pendingAlign?.cancel()
+        previewWork?.cancel()
+        undo.removeAllActions()
+    }
+
+    func clearUndo() {
+        pendingAlign?.cancel()
+        pendingAlign = nil
+        undo.removeAllActions()
     }
 
     var text: String { textView.string }

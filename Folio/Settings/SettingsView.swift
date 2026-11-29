@@ -42,6 +42,7 @@ private struct GeneralSettings: View {
     @AppStorage(Prefs.Key.editorSpellCheck) private var spellCheck = false
     @AppStorage(Prefs.Key.editorAlignTables) private var alignTables = true
     @AppStorage(Prefs.Key.commentAuthor) private var commentAuthor = ""
+    @AppStorage(Prefs.Key.commentPromptLanguage) private var commentPromptLanguage: Prefs.CommentPromptLanguage = .zhHans
     @State private var editors = ExternalEditor.choices
 
     var body: some View {
@@ -127,6 +128,9 @@ private struct GeneralSettings: View {
                 }
                 Toggle("离开表格时对齐列", isOn: $alignTables)
                 TextField("评论署名", text: $commentAuthor, prompt: Text(Prefs.commentAuthor))
+                Picker("拷贝给 Agent 的指令语言", selection: $commentPromptLanguage) {
+                    ForEach(Prefs.CommentPromptLanguage.allCases) { Text($0.label).tag($0) }
+                }
             }
         }
         .formStyle(.grouped)
