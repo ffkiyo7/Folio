@@ -54,8 +54,16 @@ nonisolated enum KaniFormat {
 
     // MARK: Reading
 
+    /// "\r\n" is one Character in Swift, so it is split on as well: text that wasn't normalized still has its lines.
     static func lines(_ text: String) -> [String] {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" }).map(String.init)
+    }
+
+    private static let headingPattern = try! NSRegularExpression(pattern: #"^ {0,3}#{1,6}(?:[ \t]|$)"#)
+
+    /// An ATX heading ("## 标题"), not any line that starts with "#" ("#话题# …").
+    static func isHeading(_ line: String) -> Bool {
+        headingPattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
     }
 
     private static let start = try! NSRegularExpression(pattern: #"^([ \t]*)<!--\s*kani(?=[\s:#]|-->|$)"#)
@@ -346,12 +354,38 @@ nonisolated enum KaniFormat {
             let at = afterComments(frontEnd + 1, indent: "", blank: true)
             return Place(line: at, indent: "", blankBefore: true, blankAfter: at < n && !isBlank(lines[at]))
         }
+        func listPlace(_ line: Int) -> Place? {
+            Self.listPlace(line, lines: lines, fenceOf: fenceOf, afterComments: afterComments)
+        }
         if let f = fenceOf[target] {
+            // A fence inside a list item goes with the item: a block at column 0 would split the list in two.
+            if width(lines[f]) > 0, let p = listPlace(f) { return p }
             let end = (fenceEnd[f] ?? n - 1) + 1
             let at = afterComments(end, indent: "", blank: true)
             return Place(line: at, indent: "", blankBefore: true, blankAfter: at < n && !isBlank(lines[at]))
         }
+        if let p = listPlace(target) { return p }
 
+        // A top-level block: up to the next blank line (a heading is one line, a fence runs to its end).
+        var s = target
+        while s > 0 && !isBlank(lines[s - 1]) && fenceOf[s - 1] == nil { s -= 1 }
+        var end = s
+        if isHeading(lines[target]) {
+            end = target + 1
+        } else {
+            while end < n && !isBlank(lines[end]) {
+                if let f = fenceOf[end], f == end { end = (fenceEnd[f] ?? n - 1) + 1; continue }
+                end += 1
+            }
+        }
+        let at = afterComments(end, indent: "", blank: true)
+        return Place(line: at, indent: "", blankBefore: true, blankAfter: at < n && !isBlank(lines[at]))
+    }
+
+    /// After the list item `target` is in, inside it; nil outside a list.
+    private static func listPlace(_ target: Int, lines: [String], fenceOf: [Int?],
+                                  afterComments: (Int, String, Bool) -> Int) -> Place? {
+        let n = lines.count
         // The list item the line is in: its own line, or the nearest marker above with less indentation.
         var item: Int?
         var i = target
@@ -386,7 +420,7 @@ nonisolated enum KaniFormat {
                 if inFence || width(l) >= column { last = j; j += 1; continue }
                 if MarkdownEditing.marker(in: l) != nil { break }
                 // A lazy continuation of the item's paragraph.
-                if !isBlank(lines[j - 1]) && !l.trimmingCharacters(in: .whitespaces).hasPrefix("#") && MarkdownEditing.fence(in: l) == nil {
+                if !isBlank(lines[j - 1]) && !isHeading(l) && MarkdownEditing.fence(in: l) == nil {
                     last = j
                     j += 1
                     continue
@@ -394,24 +428,10 @@ nonisolated enum KaniFormat {
                 break
             }
             let indent = String(repeating: " ", count: column)
-            let at = afterComments(last + 1, indent: indent, blank: false)
+            let at = afterComments(last + 1, indent, false)
             return Place(line: at, indent: indent, blankBefore: false, blankAfter: false)
         }
-
-        // A top-level block: up to the next blank line (a heading is one line, a fence runs to its end).
-        var s = target
-        while s > 0 && !isBlank(lines[s - 1]) && fenceOf[s - 1] == nil { s -= 1 }
-        var end = s
-        if lines[target].trimmingCharacters(in: .whitespaces).hasPrefix("#") {
-            end = target + 1
-        } else {
-            while end < n && !isBlank(lines[end]) {
-                if let f = fenceOf[end], f == end { end = (fenceEnd[f] ?? n - 1) + 1; continue }
-                end += 1
-            }
-        }
-        let at = afterComments(end, indent: "", blank: true)
-        return Place(line: at, indent: "", blankBefore: true, blankAfter: at < n && !isBlank(lines[at]))
+        return nil
     }
 
     // MARK: Changing the text

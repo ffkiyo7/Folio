@@ -10,6 +10,9 @@ struct Drafts {
         var text: String
         /// The hash of the version on disk the buffer started from.
         var baseHash: String
+        /// That version's text, so the draft can be merged with what is on disk when it is restored. Nil in drafts
+        /// written before it was kept.
+        var base: String?
         var saved: Date
     }
 

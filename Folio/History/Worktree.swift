@@ -13,10 +13,18 @@ nonisolated struct Worktree: Equatable {
         let dotGit = root.appendingPathComponent(".git")
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dotGit.path, isDirectory: &isDir), !isDir.boolValue,
-              let pointer = try? String(contentsOf: dotGit, encoding: .utf8) else { return nil }
+              let pointer = try? String(contentsOf: dotGit, encoding: .utf8), isLinkedWorktree(pointer) else { return nil }
         let parent = root.deletingLastPathComponent().lastPathComponent
         return Worktree(root: root, name: parent.isEmpty ? root.lastPathComponent : parent + "/" + root.lastPathComponent,
                         branch: branch(pointer: pointer, root: root))
+    }
+
+    /// A submodule's ".git" is a file too, but its "gitdir:" leads into `.git/modules/`; a worktree's into
+    /// `.git/worktrees/<name>`.
+    private static func isLinkedWorktree(_ pointer: String) -> Bool {
+        guard let line = pointer.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("gitdir:") }) else { return false }
+        let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
+        return (path as NSString).deletingLastPathComponent.hasSuffix("/worktrees") || path.hasPrefix("worktrees/")
     }
 
     /// "gitdir: …" in the worktree's .git file leads to its HEAD: "ref: refs/heads/<branch>".

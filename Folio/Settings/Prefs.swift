@@ -22,6 +22,7 @@ enum Prefs {
         static let editorAutosave = "editorAutosave"
         static let editorLineNumbers = "editorLineNumbers"
         static let editorSpellCheck = "editorSpellCheck"
+        static let editorAlignTables = "editorAlignTables"
         static let commentAuthor = "commentAuthor"
         static let reviewMode = "reviewMode"
         static let commentPromptLanguage = "commentPromptLanguage"
@@ -132,6 +133,8 @@ enum Prefs {
     static var editorLineNumbers: Bool { bool(Key.editorLineNumbers, default: true) }
     /// Red underlines only, never a correction; off by default (docs/editing-spec.md §1.5).
     static var editorSpellCheck: Bool { bool(Key.editorSpellCheck, default: false) }
+    /// Lining up a table's columns once the caret leaves it, only a table just edited (D11); on by default.
+    static var editorAlignTables: Bool { bool(Key.editorAlignTables, default: true) }
     /// 视图 › 专注模式 and 打字机滚动 (docs/editing-spec.md §1.4), off until turned on.
     static var editorFocusMode: Bool { bool(Key.editorFocusMode, default: false) }
     static var editorTypewriter: Bool { bool(Key.editorTypewriter, default: false) }

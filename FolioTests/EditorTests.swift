@@ -47,6 +47,12 @@ final class MarkdownEditingTests: XCTestCase {
         XCTAssertNil(newline("```\n- in code|"))
     }
 
+    func testReturnAfterAQuoteWithoutSpaceKeepsTheLine() {
+        XCTAssertEqual(newline(">x|"), ">x\n> |")
+        XCTAssertEqual(newline(">>x|"), ">>x\n>> |")
+        XCTAssertEqual(newline("> |"), "|", "an empty quote line still ends the quote")
+    }
+
     func testReturnClosesAFenceJustOpened() {
         XCTAssertEqual(newline("```swift|"), "```swift\n|\n```")
         XCTAssertNil(newline("```swift\nlet a = 1\n```|"), "a closing fence isn't opened again")
@@ -242,6 +248,25 @@ final class SavingTests: XCTestCase {
         }
     }
 
+    func testLatin1FileSavesAgainstTheVersionItWasReadAs() throws {
+        let folder = TempFolder()
+        let url = folder.write("cafe.md", data: Data([0x63, 0x61, 0x66, 0xE9, 0x0A, 0xFF, 0x0A])) // "café\nÿ\n"
+        guard case .text(let loaded) = TextLoader.load(url, forceText: false) else { return XCTFail("not text") }
+        XCTAssertEqual(loaded.encoding, .isoLatin1)
+        let format = TextFormat(loaded)
+        let outcome = try SafeWriter.save("café\nÿ\nnew\n", format: format, to: url, baseHash: textHash(loaded.text))
+        XCTAssertEqual(outcome, .saved(hash: textHash("café\nÿ\nnew\n")))
+        XCTAssertEqual(try Data(contentsOf: url), Data([0x63, 0x61, 0x66, 0xE9, 0x0A, 0xFF, 0x0A, 0x6E, 0x65, 0x77, 0x0A]))
+    }
+
+    func testPastedLineBreaksBecomeTheBuffers() {
+        XCTAssertEqual(SourceEditor.normalizeBreaks("x\r\ny\rz\u{2028}w\u{2029}v"), "x\ny\nz\nw\nv")
+        XCTAssertEqual(SourceEditor.normalizeBreaks("plain\n"), "plain\n")
+        // A stray "\r" in the buffer isn't written as "\r\r\n".
+        let crlf = TextFormat(encoding: .utf8, bom: false, lineEnding: .crlf)
+        XCTAssertEqual(crlf.encode("x\r\ny"), Data("x\r\ny".utf8))
+    }
+
     func testMerge() {
         let base = "a\nb\nc\nd\ne"
         // Different lines: both changes kept; the lines that came from disk are reported.
@@ -279,6 +304,50 @@ final class SavingTests: XCTestCase {
         drafts.remove("/x/a.md")
         XCTAssertNil(drafts.load("/x/a.md"))
     }
+
+    /// A draft from before a crash, the file changed on disk since: 恢复 merges, or shows the conflict.
+    @MainActor
+    func testRestoringADraftMergesWithTheDisk() {
+        let folder = TempFolder()
+        let url = folder.write("spec.md", "a\nb\nC")
+        func session(draft text: String, base: String) -> EditSession {
+            Drafts.shared.save(Drafts.Draft(path: url.path, text: text, baseHash: textHash(base), base: base, saved: .now))
+            return EditSession(url: url, text: "a\nb\nC", format: .plain, markdown: true, root: nil)
+        }
+        let merged = session(draft: "A\nb\nc", base: "a\nb\nc")
+        XCTAssertEqual(merged.banner, .draft)
+        merged.restoreDraft()
+        XCTAssertEqual(merged.text, "A\nb\nC", "the draft's change and the disk's")
+        XCTAssertTrue(merged.isDirty)
+        XCTAssertNil(merged.banner)
+        merged.discard()
+
+        let conflict = session(draft: "a\nb\nX", base: "a\nb\nc")
+        conflict.restoreDraft()
+        XCTAssertEqual(conflict.banner, .conflict)
+        XCTAssertEqual(conflict.text, "a\nb\nX")
+        XCTAssertEqual(conflict.diffOther, "a\nb\nC")
+        XCTAssertEqual(conflict.save(), .notSaved, "nothing written over the disk's version")
+        conflict.discard()
+        Drafts.shared.remove(url.path)
+    }
+
+    /// While the draft banner waits, nothing but 恢复 and 丢弃 touches the draft on disk.
+    @MainActor
+    func testTheDraftOnDiskWaitsForTheBanner() {
+        let folder = TempFolder()
+        let url = folder.write("spec.md", "a\nb")
+        Drafts.shared.save(Drafts.Draft(path: url.path, text: "unsaved", baseHash: textHash("a\nb"), base: "a\nb", saved: .now))
+        let session = EditSession(url: url, text: "a\nb", format: .plain, markdown: true, root: nil)
+        XCTAssertEqual(session.banner, .draft)
+        session.diskChanged("a\nb\nc")
+        XCTAssertEqual(session.save(), .saved)
+        XCTAssertEqual(Drafts.shared.load(url.path)?.text, "unsaved")
+        session.close()
+        XCTAssertEqual(Drafts.shared.load(url.path)?.text, "unsaved")
+        session.dropDraft()
+        XCTAssertNil(Drafts.shared.load(url.path))
+    }
 }
 
 final class MarkdownTableTests: XCTestCase {
@@ -305,6 +374,36 @@ final class MarkdownTableTests: XCTestCase {
             XCTAssertEqual(a.filter { $0 != " " && $0 != "-" }, b.filter { $0 != " " && $0 != "-" })
         }
         XCTAssertEqual(MarkdownTable.aligned(aligned), aligned)
+        // A row with more cells than the header: the table is left as written, the header gets no column.
+        let uneven = ["| a | b |", "|---|---|", "| 1 | 2 | 3 |"]
+        XCTAssertEqual(MarkdownTable.aligned(uneven), uneven)
+    }
+
+    /// Only a table typed in is lined up when the caret leaves it: not one a change from disk (replaceAll) touched,
+    /// and not one the caret only passed through.
+    @MainActor
+    func testOnlyATableTypedInIsLinedUp() {
+        let compact = "x\n\n|a|b|\n|-|-|\n|1|2|\n\ny"
+        let editor = SourceEditor(text: compact, markdown: true, fontSize: 15, folder: FileManager.default.temporaryDirectory, root: nil)
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        func caret(_ at: Int) { editor.textView.setSelectedRange(NSRange(location: at, length: 0)); settle() }
+        let inTable = (compact as NSString).range(of: "|1").location + 1
+
+        caret(inTable)
+        caret(0)
+        XCTAssertEqual(editor.text, compact, "passing through changes nothing")
+
+        let fromDisk = compact.replacingOccurrences(of: "|1|2|", with: "|1|3|")
+        editor.replaceAll(with: fromDisk, actionName: "外部改动")
+        settle()
+        caret(0)
+        XCTAssertEqual(editor.text, fromDisk, "a change from disk isn't lined up")
+
+        caret(inTable)
+        editor.textView.insertText("0", replacementRange: editor.textView.selectedRange())
+        settle()
+        caret(0)
+        XCTAssertTrue(editor.text.contains("| a   | b   |"), editor.text)
     }
 
     func testWideTableSkipsAutoAlign() {

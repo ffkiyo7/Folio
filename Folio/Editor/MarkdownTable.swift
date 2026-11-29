@@ -89,11 +89,13 @@ nonisolated enum MarkdownTable {
         }
     }
 
-    /// The table with its columns lined up. Only spaces change: rows keep their pipes and cells their text.
+    /// The table with its columns lined up. Only spaces change: rows keep their pipes and cells their text. A
+    /// table whose rows don't all have the same number of cells is left as written: lining it up would add
+    /// columns to the header.
     static func aligned(_ lines: [String]) -> [String] {
         let rows = lines.map { cells($0).map { $0.trimmingCharacters(in: .whitespaces) } }
-        let columns = rows.map(\.count).max() ?? 0
-        guard columns > 0 else { return lines }
+        let columns = rows.first?.count ?? 0
+        guard columns > 0, rows.allSatisfy({ $0.count == columns }) else { return lines }
         var widths = [Int](repeating: 3, count: columns)
         for (i, row) in rows.enumerated() where i != 1 {
             for (c, cell) in row.enumerated() { widths[c] = max(widths[c], width(cell)) }
@@ -125,7 +127,6 @@ nonisolated enum MarkdownTable {
         let new = aligned(table.lines)
         guard new != table.lines else { return nil }
         if let maxWidth, new.contains(where: { width($0) > maxWidth }) { return nil }
-        // Rows with more cells than the header would lose nothing, but an uneven table is left as written.
         let joined = new.joined(separator: "\n")
         let shift = joined.utf16.count - table.range.length
         var sel = selection

@@ -55,6 +55,8 @@ nonisolated struct TextFormat: Equatable, Sendable {
 
     /// The bytes to write for buffer text; nil when the encoding can't hold a character in it.
     func encode(_ buffer: String) -> Data? {
+        // A "\r" that got into the buffer anyway would be written as "\r\r\n".
+        let buffer = Self.normalize(buffer)
         let text = lineEnding == .lf ? buffer : buffer.replacingOccurrences(of: "\n", with: lineEnding.rawValue)
         guard let body = text.data(using: encoding, allowLossyConversion: false) else { return nil }
         return bom ? Self.bomBytes(for: encoding) + body : body
@@ -63,7 +65,7 @@ nonisolated struct TextFormat: Equatable, Sendable {
     /// The name shown when a character can't be saved in the file's encoding.
     var encodingName: String { String.localizedName(of: encoding) }
 
-    private static func bomBytes(for encoding: String.Encoding) -> Data {
+    static func bomBytes(for encoding: String.Encoding) -> Data {
         switch encoding {
         case .utf8: Data([0xEF, 0xBB, 0xBF])
         case .utf16LittleEndian: Data([0xFF, 0xFE])

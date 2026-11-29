@@ -34,7 +34,7 @@ nonisolated enum SafeWriter {
         let fm = FileManager.default
         let exists = fm.fileExists(atPath: target.path)
         if let baseHash, exists, let disk = try? Data(contentsOf: target) {
-            let diskText = TextLoader.decode(disk, forceText: true)?.text ?? ""
+            let diskText = decode(disk, as: format)
             if textHash(diskText) != baseHash { return .changedOnDisk(TextFormat.normalize(diskText)) }
         }
         let folder = target.deletingLastPathComponent()
@@ -57,5 +57,14 @@ nonisolated enum SafeWriter {
             throw .write(message)
         }
         return .saved(hash: textHash(text))
+    }
+
+    /// The file's bytes read the way it was read when opened: in its own encoding (Latin-1 stays Latin-1), else
+    /// the way TextLoader works one out.
+    static func decode(_ data: Data, as format: TextFormat) -> String {
+        let bom = TextFormat.bomBytes(for: format.encoding)
+        let body = format.bom && data.starts(with: bom) ? data.dropFirst(bom.count) : data
+        if let text = String(data: body, encoding: format.encoding) { return text }
+        return (TextLoader.decode(data, forceText: false) ?? TextLoader.decode(data, forceText: true))?.text ?? ""
     }
 }

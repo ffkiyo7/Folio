@@ -170,21 +170,26 @@ enum CommentsCLI {
         return status
     }
 
-    /// A short block has no id of its own: it is shown, and taken, as "~" and its line number as listed.
-    private static func shownID(_ t: KaniThread) -> String { t.short ? "~\(t.lines.lowerBound + 1)" : t.id }
+    /// A block without an id of its own (`<!-- kani: …`, or `<!-- kani` with no header) is shown, and taken, as
+    /// "~" and its line number as listed (from 1).
+    private static func shownID(_ t: KaniThread) -> String { t.id.hasPrefix("~") ? "~\(t.lines.lowerBound + 1)" : t.id }
 
     private static func internalID(_ id: String) -> String {
         guard id.hasPrefix("~"), let n = Int(id.dropFirst()) else { return id }
         return "~\(n - 1)"
     }
 
-    /// A short block's line moves when something above it changes (a reply written just before): the nearest
-    /// short block is taken for it.
-    private static func shortMatch(_ id: String, in text: String) -> String {
+    /// How far a block without an id may have moved from the line it was listed at (a reply written just above).
+    static let shortDrift = 2
+
+    /// A block without an id is found at its line, else at the only such block a line or two from it; nil when
+    /// there is none, or more than one, so a stale "~N" never changes a comment it wasn't about.
+    private static func shortMatch(_ id: String, in text: String) -> String? {
         guard id.hasPrefix("~"), let line = Int(id.dropFirst()) else { return id }
-        let shorts = KaniFormat.parse(text).threads.filter(\.short)
+        let shorts = KaniFormat.parse(text).threads.filter { $0.id.hasPrefix("~") }
         if shorts.contains(where: { $0.id == id }) { return id }
-        return shorts.min { abs($0.lines.lowerBound - line) < abs($1.lines.lowerBound - line) }?.id ?? id
+        let near = shorts.filter { abs($0.lines.lowerBound - line) <= shortDrift }
+        return near.count == 1 ? near[0].id : nil
     }
 
     private static func row(_ t: KaniThread, file: String, path: String) -> [String: Any] {
@@ -237,7 +242,10 @@ enum CommentsCLI {
                 return 1
             }
             let base = TextFormat.normalize(loaded.text)
-            let id = shortMatch(id, in: base)
+            guard let id = shortMatch(id, in: base) else {
+                output.err += "folio comments: \(path) 里第 \(Int(id.dropFirst()).map { $0 + 1 } ?? 0) 行附近没有找到那条没有 id 的评论，先重新 list\n"
+                return 1
+            }
             var newID = id
             guard let new = KaniFormat.changing(id, in: base, { t in
                 let full = KaniFormat.full(t, taken: KaniFormat.ids(base))

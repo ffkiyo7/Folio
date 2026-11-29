@@ -148,6 +148,8 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
         pendingAlign = nil
         tableCaret = nil
         tableDirty = false
+        tracksTables = false
+        defer { tracksTables = true }
         textView.string = text
         linesCache = nil
         if !folds.isEmpty { folds = [:]; foldsChanged() }
@@ -371,18 +373,7 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
                      range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters), !lineStarts.isEmpty else { return }
         linesCache = nil
-        if !aligningTable {
-            pendingAlign?.cancel()
-            pendingAlign = nil
-            if markdown {
-                let ns = textStorage.string as NSString
-                let pos = min(editedRange.location, ns.length)
-                if MarkdownTable.table(ns, at: pos) != nil {
-                    tableCaret = pos
-                    tableDirty = true
-                }
-            }
-        }
+        noteTableEdit(textStorage.string as NSString, at: editedRange.location)
         // Undo and redo change the text without textDidChange: they are reported a moment later.
         if !changeReported {
             changeReported = true
@@ -537,12 +528,25 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
         scrollView.reflectScrolledClipView(clip)
     }
 
-    /// Where the caret was in a table, and whether that table was actually edited. Only edited tables that fit
-    /// cleanly within the editor column are aligned when the caret leaves (never on pure pointer navigation).
+    /// Where the caret was in a table, and whether that table was edited by typing in it. Only an edited table is
+    /// lined up when the caret leaves it (D11): never one the caret only passed through, and never for a change
+    /// that didn't come from the keyboard (a change on disk taken in, a comment written, undo and redo).
     private var tableCaret: Int?
     private var tableDirty = false
-    private var aligningTable = false
+    /// Off while the buffer is replaced or a table is being lined up.
+    private var tracksTables = true
     private var pendingAlign: DispatchWorkItem?
+
+    private func noteTableEdit(_ text: NSString, at location: Int) {
+        guard markdown, tracksTables, !undo.isUndoing, !undo.isRedoing else { return }
+        pendingAlign?.cancel()
+        pendingAlign = nil
+        let pos = min(location, text.length)
+        if MarkdownTable.table(text, at: pos) != nil {
+            tableCaret = pos
+            tableDirty = true
+        }
+    }
 
     private func leftTable() {
         guard markdown, !textView.hasMarkedText() else { return }
@@ -550,7 +554,7 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
         let caret = selection.location
         if let was = tableCaret, was <= text.length, let table = MarkdownTable.table(text, at: was),
            !(caret >= table.range.location && caret <= NSMaxRange(table.range)) {
-            let shouldAlign = tableDirty
+            let shouldAlign = tableDirty && tracksTables && Prefs.editorAlignTables
             tableCaret = nil
             tableDirty = false
             if shouldAlign {
@@ -561,9 +565,9 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
                     let current = self.textView.string as NSString
                     guard was <= current.length,
                           let edit = MarkdownTable.align(current, at: was, selection: self.selection) else { return }
-                    self.aligningTable = true
+                    self.tracksTables = false
                     self.apply(edit, actionName: "对齐表格", scroll: false)
-                    self.aligningTable = false
+                    self.tracksTables = true
                 }
                 pendingAlign = work
                 // Not from inside the selection change itself: the edit moves the selection again.
@@ -614,6 +618,9 @@ final class SourceEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate, N
         pendingAlign = nil
         tableCaret = nil
         tableDirty = false
+        // The edit and the selection it moves aren't typing: no table is marked edited, none is lined up.
+        tracksTables = false
+        defer { tracksTables = true }
         let old = textView.string as NSString
         let other = new as NSString
         guard old as String != new else { return }
@@ -1017,6 +1024,16 @@ struct EditorFonts {
 }
 
 /// The text view itself: the typing aids, ⌘-click on paths, files dropped in as links.
+extension SourceEditor {
+    /// Line breaks come into the buffer as "\n" only, whether typed, pasted or dropped (a CRLF line copied from
+    /// another editor would be saved as "\r\r\n").
+    nonisolated static func normalizeBreaks(_ s: String) -> String {
+        guard s.contains(where: { $0 == "\r" || $0 == "\r\n" || $0 == "\u{2028}" || $0 == "\u{2029}" }) else { return s }
+        return s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
+    }
+}
+
 final class SourceTextView: NSTextView {
     weak var editor: SourceEditor?
 
@@ -1044,6 +1061,12 @@ final class SourceTextView: NSTextView {
     }
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
+        var string = string
+        if let s = string as? String {
+            string = SourceEditor.normalizeBreaks(s)
+        } else if let a = string as? NSAttributedString, SourceEditor.normalizeBreaks(a.string) != a.string {
+            string = SourceEditor.normalizeBreaks(a.string)
+        }
         if let s = string as? String, s.utf16.count == 1, replacementRange.location == NSNotFound, editor?.typed(s) == true {
             editor?.offerCompletion()
             return
@@ -1058,7 +1081,7 @@ final class SourceTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         let pasteboard = NSPasteboard.general
-        if let s = pasteboard.string(forType: .string), editor?.paste(s) == true { return }
+        if let s = pasteboard.string(forType: .string), editor?.paste(SourceEditor.normalizeBreaks(s)) == true { return }
         if editor?.markdown == true, let md = RichPaste.markdown(from: pasteboard) {
             insertText(md, replacementRange: selectedRange())
             return
@@ -1156,6 +1179,14 @@ final class SourceTextView: NSTextView {
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         let op = super.draggingUpdated(sender)
         return fileURLs(sender).isEmpty ? op : .copy
+    }
+
+    /// Text dropped on the editor (or read from a service) goes in through insertText, so its line breaks are made
+    /// "\n" like a paste's.
+    override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard type == .string, let s = pboard.string(forType: .string) else { return super.readSelection(from: pboard, type: type) }
+        insertText(s, replacementRange: selectedRange())
+        return true
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
