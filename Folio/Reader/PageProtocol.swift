@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Messages the page posts to the "folio" handler. tools/web/src/bridge.js lists them on the page's side.
@@ -26,6 +27,12 @@ enum PageMessage: Equatable {
     case annotationLeft(String)
     /// The annotation bar's 拷贝.
     case copySelection
+    /// 评论 on the selection: the block's source line, the selected text and where it is in the view.
+    case comment(line: Int, quote: String, rect: CGRect)
+    /// A comment's bubble.
+    case commentClicked(String)
+    /// The threads whose quote isn't in the text any more (it was edited).
+    case commentsPlaced(missing: [String])
     case error(message: String, location: String)
 
     /// `body` as WebKit hands it over: a dictionary of JSON-like values. Nil for anything else.
@@ -40,7 +47,7 @@ enum PageMessage: Equatable {
 extension PageMessage: Decodable {
     private enum Key: String, CodingKey {
         case type, items, id, line, delta, href, rawHref, newWindow, text, message, `where`, top, height, view
-        case quote, prefix, suffix, color, withNote, found, missing
+        case quote, prefix, suffix, color, withNote, found, missing, x, y, w, h
     }
 
     init(from decoder: Decoder) throws {
@@ -87,6 +94,15 @@ extension PageMessage: Decodable {
             self = .annotationLeft(try c.decode(String.self, forKey: .id))
         case "copySelection":
             self = .copySelection
+        case "comment":
+            func d(_ k: Key) throws -> Double { try c.decodeIfPresent(Double.self, forKey: k) ?? 0 }
+            self = .comment(line: try c.decodeIfPresent(Int.self, forKey: .line) ?? 0,
+                            quote: try c.decodeIfPresent(String.self, forKey: .quote) ?? "",
+                            rect: CGRect(x: try d(.x), y: try d(.y), width: try d(.w), height: try d(.h)))
+        case "commentClicked":
+            self = .commentClicked(try c.decode(String.self, forKey: .id))
+        case "commentsPlaced":
+            self = .commentsPlaced(missing: try c.decodeIfPresent([String].self, forKey: .missing) ?? [])
         case "error":
             self = .error(message: try c.decodeIfPresent(String.self, forKey: .message) ?? "",
                           location: try c.decodeIfPresent(String.self, forKey: .where) ?? "")
@@ -131,6 +147,11 @@ enum PageCall {
     case clearSearch
     /// Mark the first hit of `query` on a source line (folder search).
     case reveal(line: Int, query: String)
+    /// The comments to underline: [{id, line, quote, count, unread, pending}] (CommentThreads.send).
+    case setComments([[String: Any]])
+    /// The selection as a new comment: the page answers with a "comment" message.
+    case commentSelection
+    case scrollToComment(String)
 
     var script: String {
         switch self {
@@ -152,6 +173,9 @@ enum PageCall {
         case .pick: "Folio.pick(p)"
         case .clearSearch: "Folio.clearSearch()"
         case .reveal: "Folio.reveal(p)"
+        case .setComments: "Folio.setComments(p)"
+        case .commentSelection: "Folio.commentSelection()"
+        case .scrollToComment: "Folio.scrollToComment(p)"
         }
     }
 
@@ -174,6 +198,9 @@ enum PageCall {
         case .pick(let index): ["p": index]
         case .clearSearch: [:]
         case .reveal(let line, let query): ["p": ["line": line, "query": query]]
+        case .setComments(let items): ["p": items]
+        case .commentSelection: [:]
+        case .scrollToComment(let id): ["p": id]
         }
     }
 

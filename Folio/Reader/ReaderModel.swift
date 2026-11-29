@@ -17,7 +17,7 @@ final class ReaderModel {
     }
 
     /// The line under the title: the path, or for a few seconds a short status in its place.
-    enum Notice: Equatable { case path, updated, copied }
+    enum Notice: Equatable { case path, updated, copied, saved, merged }
 
     static let maxPanes = PaneLayout.maxPanes
 
@@ -135,10 +135,14 @@ final class ReaderModel {
         [subtitlePlace, subtitleExtras].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// The folder, `~/…` style; the title bar truncates it in the middle.
+    /// The folder, `~/…` style; the title bar truncates it in the middle. In a git worktree, its name and branch.
     var subtitlePlace: String {
-        (fileURL?.deletingLastPathComponent() ?? folder?.url)?.abbreviatedPath ?? ""
+        if let worktree { return [worktree.name, worktree.branch].compactMap { $0 }.joined(separator: " · ") }
+        return (fileURL?.deletingLastPathComponent() ?? folder?.url)?.abbreviatedPath ?? ""
     }
+
+    /// The linked worktree the focused file is in.
+    private(set) var worktree: Worktree?
 
     /// Language, size or encoding after the path; always shown in full.
     var subtitleExtras: String? {
@@ -177,8 +181,13 @@ final class ReaderModel {
             pane.load(url, fragment: fragment, reveal: reveal)
             return
         }
+        // Another file in a pane with unsaved changes: 存储 / 不存储 / 取消 first (docs/editing-spec.md §2.1).
+        if pane.isDirty {
+            confirmUnsaved(pane) { [weak self] in self?.open(url, in: pane, fragment: fragment, reveal: reveal) }
+            return
+        }
         pane.load(url, fragment: fragment, reveal: reveal)
-        if root.map({ !$0.contains(url) }) ?? true { root = url.deletingLastPathComponent() }
+        root = Self.root(for: url, current: root)
         if pane.id == focusedID { focusedFileChanged() }
         foldedSections = Set(InspectorSection.allCases)
         inspectorChanged()
@@ -186,9 +195,24 @@ final class ReaderModel {
         Session.scheduleSave()
     }
 
+    /// The folder ⌘P and ⇧⌘F search after opening `url`: the window's while the file is in it, except that a git
+    /// worktree inside it (`.claude/worktrees/x`) is searched on its own; else the file's work tree or folder.
+    /// A nested repository or submodule doesn't narrow it.
+    static func root(for url: URL, current: URL?) -> URL {
+        let repo = GitHistory.repository(for: url)
+        if let current, current.contains(url) {
+            if let worktree = Worktree.of(url)?.root, worktree != current, current.contains(worktree) { return worktree }
+            return current
+        }
+        return repo ?? url.deletingLastPathComponent()
+    }
+
     /// The sidebar and the window's title follow the focused pane's file.
     private func focusedFileChanged() {
         if let url = fileURL { setFolder(url.deletingLastPathComponent()) }
+        folder?.shownHidden = fileURL.flatMap { $0.lastPathComponent.hasPrefix(".") ? $0 : nil }
+        let worktree = fileURL.flatMap(Worktree.of)
+        if worktree != self.worktree { self.worktree = worktree }
         window?.title = title
         window?.representedURL = fileURL
     }
@@ -222,7 +246,7 @@ final class ReaderModel {
     /// Focuses a pane and gives its page the keyboard (a click on its title, ⌥⌘← and ⌥⌘→).
     func select(_ pane: Pane) {
         focus(pane)
-        if pane.content == .text { window?.makeFirstResponder(pane.web.view) }
+        if pane.content == .text { window?.makeFirstResponder(pane.keyView) }
     }
 
     /// Moves focus one pane left (-1) or right (1).
@@ -265,6 +289,10 @@ final class ReaderModel {
     /// Closes a pane; the last one stays (closing it closes the window).
     func closePane(_ pane: Pane) {
         guard panes.count > 1, let index = panes.firstIndex(where: { $0 === pane }) else { return }
+        if pane.isDirty {
+            confirmUnsaved(pane) { [weak self] in self?.closePane(pane) }
+            return
+        }
         let wasFocused = pane.id == focusedID
         pane.close()
         panes.remove(at: index)
@@ -274,7 +302,7 @@ final class ReaderModel {
             let next = panes[max(0, index - 1)]
             focusedID = next.id
             focusedFileChanged()
-            if next.content == .text { window?.makeFirstResponder(next.web.view) }
+            if next.content == .text { window?.makeFirstResponder(next.keyView) }
         }
         inspectorChanged()
         Session.scheduleSave()
@@ -330,6 +358,13 @@ final class ReaderModel {
         if foldedSections.contains(section) { setFolded(section, false) }
         if !inspectorVisible { setInspectorWanted(true) }
         reveal(section.rawValue)
+    }
+
+    /// A comment bubble on a page, or ⇧⌘M's card: the 评论 card with the pane's selected thread in view.
+    func showComments(_ pane: Pane? = nil) {
+        if let pane, pane.id != focusedID { focus(pane) }
+        show(.comments)
+        if let id = focused.comments.selected { reveal("comment-" + id) }
     }
 
     func setFolded(_ section: InspectorSection, _ folded: Bool) {
@@ -392,18 +427,27 @@ final class ReaderModel {
     /// ⌘F: the search card, with the keyboard in its field.
     func find() {
         guard content == .text else { return }
+        // The source view has the text system's find bar.
+        if focused.showsEditor, let editor = focused.session?.editor {
+            editor.find(.showFindInterface)
+            return
+        }
         show(.search)
         focused.search.focus()
     }
 
     /// ⌘G / ⇧⌘G; with nothing found yet, ⌘F.
     func findStep(_ delta: Int) {
+        if focused.showsEditor, let editor = focused.session?.editor {
+            editor.find(delta > 0 ? .nextMatch : .previousMatch)
+            return
+        }
         if isShowing(.search) && focused.search.count > 0 { focused.search.step(delta) } else { find() }
     }
 
     /// Esc in an empty search field: the keyboard goes back to the page.
     func focusPage() {
-        if content == .text { window?.makeFirstResponder(focused.web.view) }
+        if content == .text { window?.makeFirstResponder(focused.keyView) }
     }
 
     // MARK: Timeline
@@ -560,6 +604,15 @@ final class ReaderModel {
             lastAutoCopy = autoCopy
             for pane in panes { pane.web.send(.setAutoCopy(autoCopy)) }
         }
+        // The source view follows the body text size, and the 编辑 settings.
+        let fontSize = Prefs.fontSize, lineNumbers = Prefs.editorLineNumbers, spelling = Prefs.editorSpellCheck
+        for editor in panes.compactMap({ $0.session?.editor }) {
+            editor.updateStyle(fontSize: fontSize)
+            if editor.showsLineNumbers != lineNumbers { editor.showsLineNumbers = lineNumbers }
+            if editor.textView.isContinuousSpellCheckingEnabled != spelling { editor.textView.isContinuousSpellCheckingEnabled = spelling }
+            if editor.focusMode != Prefs.editorFocusMode { editor.focusMode = Prefs.editorFocusMode }
+            if editor.typewriter != Prefs.editorTypewriter { editor.typewriter = Prefs.editorTypewriter }
+        }
     }
 
     func openAsTextAnyway() {
@@ -636,6 +689,94 @@ final class ReaderModel {
         focused.toggleSource()
     }
 
+    // MARK: Editing
+
+    /// "1,234 字 · 5,678 字符 · 约 6 分钟", for the selection in the source view when there is one.
+    var countsLine: String? {
+        let pane = focused
+        guard pane.content == .text, pane.kind.isMarkdown || pane.kind == .text else { return nil }
+        var text = pane.session?.text ?? document?.text ?? ""
+        var selected = false
+        if pane.showsEditor, let editor = pane.session?.editor, editor.selection.length > 0 {
+            text = (editor.text as NSString).substring(with: editor.selection)
+            selected = true
+        }
+        let c = TextStats.count(text)
+        let n = { (v: Int) in v.formatted(.number) }
+        var parts = ["\(n(c.words)) 字", "\(n(c.characters)) 字符"]
+        if !selected { parts.append("约 \(c.minutes) 分钟") }
+        return (selected ? "已选 " : "") + parts.joined(separator: " · ")
+    }
+
+    /// Files with unsaved changes in this window (the sidebar marks them).
+    var unsavedFiles: Set<URL> { Set(panes.filter(\.isDirty).compactMap(\.fileURL)) }
+
+    /// Some pane has unsaved changes (the close button's dot).
+    var isDirty: Bool { panes.contains { $0.isDirty } }
+
+    func dirtyChanged() {
+        window?.isDocumentEdited = isDirty
+    }
+
+    /// 已保存 and 已合并外部改动 take the path line's place for a moment.
+    func editNotice(_ notice: Notice, from pane: Pane) {
+        guard pane.id == focusedID else { return }
+        if notice == .updated && !Prefs.reloadNotice { return }
+        showNotice(notice, for: notice == .saved ? 1.8 : 3.5)
+    }
+
+    /// ⌘S.
+    func save() {
+        if focused.session == nil { NSSound.beep() } else { focused.save() }
+    }
+
+    func formatBold() { focused.formatBold() }
+    func formatItalic() { focused.formatItalic() }
+    func formatLink() { focused.formatLink() }
+
+    /// 存储 / 不存储 / 取消 for one pane; `then` runs once its changes are saved or dropped.
+    func confirmUnsaved(_ pane: Pane, then: @escaping () -> Void) {
+        SavePrompt.ask(pane.title, in: window) { choice in
+            switch choice {
+            case .save: if pane.save() { then() }
+            case .discard:
+                pane.discardChanges()
+                then()
+            case .cancel: break
+            }
+        }
+    }
+
+    /// 放弃更改 when quitting: nothing is kept.
+    func discardAll() {
+        for pane in panes where pane.isDirty { pane.discardChanges() }
+    }
+
+    /// The window has closed: buffers still unsaved keep their drafts.
+    func endSessions() {
+        for pane in panes { pane.endSession() }
+    }
+
+    /// The window is closing: each pane with unsaved changes is asked in turn. `done(true)` lets it close.
+    func confirmClose(_ done: @escaping (Bool) -> Void) {
+        guard let pane = panes.first(where: \.isDirty) else {
+            done(true)
+            return
+        }
+        focus(pane)
+        SavePrompt.ask(pane.title, in: window) { [weak self] choice in
+            switch choice {
+            case .save:
+                guard pane.save() else { return done(false) }
+            case .discard: pane.discardChanges()
+            case .cancel: return done(false)
+            }
+            guard let self else { return done(true) }
+            // The next sheet once this one is gone.
+            DispatchQueue.main.async { self.confirmClose(done) }
+        }
+    }
+
     func toggleSidebar() {
         setSidebarWanted(!sidebarVisible)
     }
@@ -658,12 +799,21 @@ final class ReaderModel {
 
     func pickQuickOpen(_ row: QuickOpen.Row, newPane: Bool = false) {
         let purpose = quickOpen?.purpose ?? .open
+        // A folder offered as a completion goes into the field, to keep typing in it.
+        if row.kind == .path, row.isFolder, let text = row.completion, let quickOpen {
+            quickOpen.query = text
+            return
+        }
         quickOpen = nil
+        if row.kind == .path && row.isFolder {
+            WindowManager.shared.open([row.url])
+            return
+        }
         let fragment = row.headingIndex.map { ":h\($0)" }
         switch purpose {
-        case .open where !newPane:
+        case .open where !newPane, .path where !newPane:
             open(row.url, fragment: fragment)
-        case .open, .split:
+        case .open, .split, .path:
             openInNewPane(row.url, fragment: fragment)
         case .compare:
             compare(with: row.url)

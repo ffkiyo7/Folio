@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import SQLite3
 
 /// Folio's own data folder, `~/Library/Application Support/Folio/`. Tests get a throwaway one.
@@ -90,6 +91,23 @@ final class Store {
                 """)
                 execute("CREATE INDEX IF NOT EXISTS snapshots_path ON snapshots (path, taken)")
                 execute("PRAGMA user_version = 2")
+            }
+        }
+        if version < 3 {
+            // Comments: threads taken out of their files once handled, and how much of each thread has been read.
+            transaction {
+                execute("""
+                CREATE TABLE IF NOT EXISTS comment_archive (
+                    path TEXT NOT NULL, id TEXT NOT NULL, block TEXT NOT NULL, quote TEXT, line INTEGER NOT NULL,
+                    archived REAL NOT NULL, PRIMARY KEY (path, id)
+                )
+                """)
+                execute("""
+                CREATE TABLE IF NOT EXISTS comment_reads (
+                    path TEXT NOT NULL, id TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (path, id)
+                )
+                """)
+                execute("PRAGMA user_version = 3")
             }
         }
     }
@@ -202,6 +220,7 @@ enum Recents {
             prune(store)
         }
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        RecentsMenu.shared.changed()
     }
 
     /// A folder window with nothing to open still counts as a visit to the folder.
@@ -247,5 +266,31 @@ enum Recents {
     private static func prune(_ store: Store) {
         store.execute("DELETE FROM recent_files WHERE path NOT IN (SELECT path FROM recent_files ORDER BY opened DESC LIMIT ?)", [.int(keep * 4)])
         store.execute("DELETE FROM recent_folders WHERE path NOT IN (SELECT path FROM recent_folders ORDER BY opened DESC LIMIT ?)", [.int(keep)])
+    }
+}
+
+/// 文件 › 打开最近使用的文件 (docs/editing-spec.md §6.2): the menu reads this, so it follows Recents.
+@Observable
+final class RecentsMenu {
+    static let shared = RecentsMenu()
+    private var version = 0
+
+    var files: [Recents.File] {
+        _ = version
+        return Recents.files(limit: 15)
+    }
+
+    func changed() { version += 1 }
+
+    func clear() {
+        Recents.clear()
+        NSDocumentController.shared.clearRecentDocuments(nil)
+        changed()
+    }
+
+    /// The file's name, with the worktree it is in so it isn't mistaken for the main checkout's copy.
+    static func label(_ url: URL) -> String {
+        guard let worktree = Worktree.of(url) else { return url.lastPathComponent }
+        return url.lastPathComponent + " — " + worktree.name
     }
 }

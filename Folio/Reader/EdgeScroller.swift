@@ -144,7 +144,7 @@ final class EdgeScrollerView: NSView {
             NSBezierPath(roundedRect: lane, xRadius: 7, yRadius: 7).fill()
         }
         let knob = knobRect
-        NSColor.labelColor.withAlphaComponent(wide ? 0.5 : 0.38).setFill()
+        NSColor.labelColor.withAlphaComponent(0.5).setFill()
         NSBezierPath(roundedRect: knob, xRadius: knob.width / 2, yRadius: knob.width / 2).fill()
     }
 
@@ -204,7 +204,7 @@ final class EdgeScrollerView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if let pane { pane.web.view.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+        if let pane { pane.scrollWheel(event) } else { super.scrollWheel(with: event) }
     }
 
     private func drag(to y: Double) {
@@ -218,6 +218,6 @@ final class EdgeScrollerView: NSView {
         let top = min(max(top, 0), metrics.maxTop)
         metrics.top = top
         needsDisplay = true
-        pane?.web.send(.scrollToOffset(top))
+        pane?.scrollToOffset(top)
     }
 }

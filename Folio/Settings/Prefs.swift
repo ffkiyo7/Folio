@@ -19,6 +19,13 @@ enum Prefs {
         static let lineWidth = "lineWidth"
         /// Empty: follow the app's accent.
         static let documentAccent = "documentAccent"
+        static let editorAutosave = "editorAutosave"
+        static let editorLineNumbers = "editorLineNumbers"
+        static let editorSpellCheck = "editorSpellCheck"
+        static let editorAlignTables = "editorAlignTables"
+        static let commentAuthor = "commentAuthor"
+        static let editorFocusMode = "editorFocusMode"
+        static let editorTypewriter = "editorTypewriter"
     }
 
     /// Where the reading position goes after the file changes on disk.
@@ -111,6 +118,22 @@ enum Prefs {
     static var fontSize: Double {
         let size = defaults.double(forKey: Key.fontSize)
         return size == 0 ? 15 : min(max(size, 13), 20)
+    }
+    /// 停止输入后自动保存: off, ⌘S saves (docs/editing-spec.md D2).
+    static var editorAutosave: Bool { bool(Key.editorAutosave, default: false) }
+    static var editorLineNumbers: Bool { bool(Key.editorLineNumbers, default: true) }
+    /// Red underlines only, never a correction; off by default (docs/editing-spec.md §1.5).
+    static var editorSpellCheck: Bool { bool(Key.editorSpellCheck, default: false) }
+    /// Lining up a table's columns once the caret leaves it, only a table just edited (D11); on by default.
+    static var editorAlignTables: Bool { bool(Key.editorAlignTables, default: true) }
+    /// 视图 › 专注模式 and 打字机滚动 (docs/editing-spec.md §1.4), off until turned on.
+    static var editorFocusMode: Bool { bool(Key.editorFocusMode, default: false) }
+    static var editorTypewriter: Bool { bool(Key.editorTypewriter, default: false) }
+    /// The name comments are signed with (docs/editing-spec.md §4.5).
+    static var commentAuthor: String {
+        let name = (defaults.string(forKey: Key.commentAuthor) ?? "").trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: #"[\s:]"#, with: "", options: .regularExpression)
+        return name.isEmpty ? "ruru" : name
     }
     /// 100: the reading area is opaque; lower lets the desktop show through.
     static var windowOpacity: Double {

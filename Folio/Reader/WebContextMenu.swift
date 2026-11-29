@@ -52,6 +52,10 @@ enum WebContextMenu {
             menu.addItem(ActionMenuItem("高亮") { model.annotateSelection(withNote: false) })
             menu.addItem(ActionMenuItem("添加笔记…") { model.annotateSelection(withNote: true) })
         }
+        if model.focused.comments.available {
+            if !model.focused.annotatable { menu.addItem(.separator()) }
+            menu.addItem(ActionMenuItem("评论…", shortcut: .comment) { model.focused.commentOnSelection() })
+        }
         let q = quoted(text)
         var tail: [NSMenuItem] = []
         if let lookUp = system[ID.lookUp] {
@@ -109,10 +113,8 @@ enum WebContextMenu {
         menu.addItem(ActionMenuItem("在编辑器中打开", shortcut: .openInEditor) { model.openInEditor() })
         menu.addItem(ActionMenuItem(fm.revealTitle, shortcut: .reveal) { model.reveal() })
         menu.addItem(.separator())
-        if model.kind.isMarkdown {
-            let source = ActionMenuItem("显示源码", shortcut: .toggleSource) { model.toggleSource() }
-            source.state = model.showSource ? .on : .off
-            menu.addItem(source)
+        if model.focused.canEdit {
+            menu.addItem(ActionMenuItem("编辑", shortcut: .toggleSource) { model.toggleSource() })
         }
         let outline = ActionMenuItem("显示大纲", shortcut: .toggleSidebar) { model.toggleSidebar() }
         outline.state = model.sidebarVisible ? .on : .off

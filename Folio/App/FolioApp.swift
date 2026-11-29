@@ -1,6 +1,6 @@
 import SwiftUI
 
-@main
+/// Started by FolioMain.
 struct FolioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
@@ -46,9 +46,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Quitting with unsaved changes (docs/editing-spec.md §2.1): one file is asked about like a window closing;
+    /// several give 查看更改… (each in turn), 取消, or 放弃更改. Quitting by any other way keeps the drafts.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let models = WindowManager.shared.dirtyModels
+        let count = models.reduce(0) { $0 + $1.panes.count { $0.isDirty } }
+        guard count > 0 else { return .terminateNow }
+        if count == 1 {
+            review(models) { ok in sender.reply(toApplicationShouldTerminate: ok) }
+            return .terminateLater
+        }
+        let alert = NSAlert()
+        alert.messageText = "有 \(count) 个文件的更改没有存储，要在退出前查看这些更改吗？"
+        alert.informativeText = "如果不查看，你的所有更改都会丢失。"
+        alert.addButton(withTitle: "查看更改…")
+        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: "放弃更改")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            review(models) { ok in sender.reply(toApplicationShouldTerminate: ok) }
+            return .terminateLater
+        case .alertThirdButtonReturn:
+            for model in models { model.discardAll() }
+            return .terminateNow
+        default:
+            return .terminateCancel
+        }
+    }
+
+    /// Each window's unsaved files in turn; stops at the first 取消.
+    private func review(_ models: [ReaderModel], done: @escaping (Bool) -> Void) {
+        guard let model = models.first else { return done(true) }
+        model.window?.makeKeyAndOrderFront(nil)
+        model.confirmClose { ok in
+            guard ok else { return done(false) }
+            self.review(Array(models.dropFirst()), done: done)
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         WindowManager.shared.isTerminating = true
         Session.save()
+        // Buffers still unsaved stay as drafts for next time.
+        WindowManager.shared.endSessions()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -58,6 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct FolioCommands: Commands {
     let manager: WindowManager
     private let shortcuts = ShortcutStore.shared
+    @AppStorage(Prefs.Key.editorFocusMode) private var focusMode = false
+    @AppStorage(Prefs.Key.editorTypewriter) private var typewriter = false
 
     private var model: ReaderModel? { manager.keyModel }
 
@@ -67,6 +109,18 @@ struct FolioCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("打开…") { manager.showOpenPanel() }
                 .keyboardShortcut(key(.open))
+            Button("打开路径…") { model?.showQuickOpen(.path) }
+                .keyboardShortcut(key(.openPath))
+                .disabled(model == nil)
+            Menu("打开最近使用的文件") {
+                let files = RecentsMenu.shared.files
+                ForEach(files) { file in
+                    Button(RecentsMenu.label(file.url)) { manager.open([file.url]) }
+                }
+                if !files.isEmpty { Divider() }
+                Button("清除菜单") { RecentsMenu.shared.clear() }
+                    .disabled(files.isEmpty)
+            }
             Button("在分屏中打开…") { model?.showQuickOpen(.split) }
                 .keyboardShortcut(key(.openInSplit))
                 .disabled(model?.canPickFiles != true)
@@ -94,6 +148,9 @@ struct FolioCommands: Commands {
                 .disabled(model == nil)
         }
         CommandGroup(replacing: .saveItem) {
+            Button("存储") { model?.save() }
+                .keyboardShortcut(key(.save))
+                .disabled(model?.focused.session == nil)
             // ⌘W closes the focused pane while a window has several, else the window.
             Button((model?.panes.count ?? 1) > 1 && NSApp.keyWindow === model?.window ? "关闭窗格" : "关闭") {
                 if let window = NSApp.keyWindow, let reader = window.windowController as? ReaderWindowController {
@@ -166,10 +223,31 @@ struct FolioCommands: Commands {
             Button("重新载入") { model?.reload() }
                 .keyboardShortcut(key(.reload))
                 .disabled(model?.fileURL == nil)
-            Button(model?.showSource == true ? "显示渲染结果" : "显示源码") { model?.toggleSource() }
+            Button(model?.showSource == true ? "完成编辑" : "编辑") { model?.toggleSource() }
                 .keyboardShortcut(key(.toggleSource))
-                .disabled(model?.kind.isMarkdown != true)
+                .disabled(model?.focused.canEdit != true)
+            Toggle("专注模式", isOn: $focusMode)
+            Toggle("打字机滚动", isOn: $typewriter)
             Divider()
+        }
+        CommandMenu("格式") {
+            Button("粗体") { model?.formatBold() }
+                .keyboardShortcut(key(.bold))
+                .disabled(model?.focused.showsEditor != true || model?.kind.isMarkdown != true)
+            Button("斜体") { model?.formatItalic() }
+                .keyboardShortcut(key(.italic))
+                .disabled(model?.focused.showsEditor != true || model?.kind.isMarkdown != true)
+            Button("链接") { model?.formatLink() }
+                .keyboardShortcut(key(.link))
+                .disabled(model?.focused.showsEditor != true || model?.kind.isMarkdown != true)
+            Divider()
+            Button("评论…") { model?.focused.commentOnSelection() }
+                .keyboardShortcut(key(.comment))
+                .disabled(model?.focused.comments.available != true)
+            Button("在仓库里添加评论约定…") {
+                if let model, let url = model.fileURL { CommentConvention.offer(for: url, in: model.window) }
+            }
+            .disabled(model?.focused.comments.available != true)
         }
     }
 }

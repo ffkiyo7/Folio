@@ -4,7 +4,7 @@ import SwiftUI
 /// files keep their height when the file has no outline, so they don't jump to the top.
 struct SidebarView: View {
     static let widthKey = "sidebarWidth"
-    static let defaultWidth: Double = 244
+    static let defaultWidth: Double = 240
 
     let model: ReaderModel
     @AppStorage("filesHeight") private var storedFilesHeight: Double = 0 // 0: not dragged yet, use a third
@@ -52,7 +52,7 @@ struct SidebarView: View {
         Rectangle()
             .fill((dividerHover || dragStartHeight != nil) && enabled ? AnyShapeStyle(.tint.opacity(0.7)) : AnyShapeStyle(Color(nsColor: Palette.separator)))
             .frame(height: 0.5)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .overlay {
                 if enabled {
                     Color.clear
@@ -91,7 +91,7 @@ struct OutlineList: View {
         let current = OutlineFolding.shown(for: model.currentHeading, in: outline, folded: folded)
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(OutlineFolding.visible(outline, folded: folded)) { item in
                         OutlineRow(item: item, indent: item.level - minLevel, current: item.id == current,
                                    foldable: parents.contains(item.id), folded: folded.contains(item.id),
@@ -111,7 +111,7 @@ struct OutlineList: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
                 .padding(.bottom, 8)
             }
             .onChange(of: current) { _, id in
@@ -141,13 +141,13 @@ private struct OutlineRow: View {
     @State private var hover = false
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
             Button(action: onFold) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(folded ? 0 : 90))
-                    .frame(width: 16, height: 24)
+                    .frame(width: 12, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -156,19 +156,18 @@ private struct OutlineRow: View {
             .accessibilityLabel(folded ? "展开「\(item.text)」" : "折叠「\(item.text)」")
             .accessibilityHidden(!foldable)
             Text(item.text)
-                .font(.system(size: 13, weight: current ? .semibold : .regular))
+                .font(.system(size: 13, weight: current ? .bold : .medium))
                 .foregroundStyle(current ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .padding(.vertical, 6)
-                .padding(.trailing, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 6)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: action)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { action() }
         }
-        .padding(.leading, 2 + Double(indent) * 12)
+        .padding(.leading, 4 + Double(indent) * 12)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(hover ? Color(nsColor: Palette.selection).opacity(0.6) : .clear)

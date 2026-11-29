@@ -74,13 +74,14 @@ struct GoneBanner: View {
     }
 
     private func findFile() {
-        let panel = NSOpenPanel()
+        let panel = OpenPanels.make()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.directoryURL = pane.fileURL?.deletingLastPathComponent()
         panel.nameFieldStringValue = pane.fileURL?.lastPathComponent ?? ""
         guard let window = model.window else { return }
         panel.beginSheetModal(for: window) { response in
+            OpenPanels.remember(panel)
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { model.open(url, in: pane) }
         }

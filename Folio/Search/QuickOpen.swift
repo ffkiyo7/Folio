@@ -11,18 +11,21 @@ final class QuickOpen {
         case split
         /// Files only: the pick opens beside the current file with the differences marked.
         case compare
+        /// 打开路径…: a path typed or pasted, completed with Tab.
+        case path
 
         var prompt: String {
             switch self {
             case .open: "跳转到文件或标题"
             case .split: "在分屏中打开文件或标题"
             case .compare: "选择要和当前文件对比的文件"
+            case .path: "打开路径"
             }
         }
     }
 
     struct Row: Identifiable, Equatable {
-        enum Kind { case file, heading }
+        enum Kind { case file, heading, path }
         let id: Int
         let kind: Kind
         let url: URL
@@ -34,12 +37,16 @@ final class QuickOpen {
         let subtitleHits: [Int]
         let headingIndex: Int?
         let glyph: String
+        /// Path rows: what Tab puts in the field (nil for the row that opens the path as typed).
+        var completion: String? = nil
+        var isFolder = false
     }
 
     struct Results {
         var files: [Row] = []
         var headings: [Row] = []
         var scoped = false
+        var paths = false
         var all: [Row] { files + headings }
     }
 
@@ -52,18 +59,21 @@ final class QuickOpen {
     /// Newest first. The folder's own files until the index of everything under `root` is built.
     private(set) var files: [IndexedFile]
     let folderPath: String
+    /// The folder searched, and the one relative paths start from.
+    let root: URL?
 
     /// `root` is the folder searched; it defaults to `folder`, the open file's.
     init(folder: FolderModel?, root: URL? = nil, purpose: Purpose = .open) {
         self.purpose = purpose
         let root = (root ?? folder?.url)?.standardizedFileURL
+        self.root = root
         if let folder, folder.url.standardizedFileURL == root {
             files = folder.files.map { IndexedFile(url: $0.url, relativePath: $0.name, modified: $0.modified) }
         } else {
             files = []
         }
         folderPath = root?.abbreviatedPath ?? ""
-        guard let root else { return }
+        guard let root, purpose != .path else { return }
         Task { [weak self] in
             let (files, headings) = await Task.detached(priority: .userInitiated) {
                 let files = FileIndex.files(in: root)
@@ -90,6 +100,12 @@ final class QuickOpen {
         var r = Results()
         var nextID = 0
         func id() -> Int { defer { nextID += 1 }; return nextID }
+
+        if purpose == .path || (purpose != .compare && PathCompletion.looksLikePath(query)) {
+            r.paths = true
+            r.files = pathRows(id)
+            return r
+        }
 
         if let hash = query.firstIndex(of: "#"), purpose != .compare {
             r.scoped = true
@@ -134,6 +150,37 @@ final class QuickOpen {
         return r
     }
 
+    /// The path as typed, when it exists, then what it could be completed to.
+    private func pathRows(_ id: () -> Int) -> [Row] {
+        var rows: [Row] = []
+        let typed = PathCompletion.resolve(query, root: root)
+        var isDir: ObjCBool = false
+        if let typed, FileManager.default.fileExists(atPath: typed.path, isDirectory: &isDir) {
+            rows.append(Row(id: id(), kind: .path, url: typed, title: "打开“\(typed.lastPathComponent)”", titleHits: [],
+                            subtitle: typed.abbreviatedPath, subtitleHits: [], headingIndex: nil, glyph: "↵",
+                            isFolder: isDir.boolValue))
+        }
+        for c in PathCompletion.candidates(query, root: root) where c.url != typed {
+            let ext = c.url.pathExtension
+            rows.append(Row(id: id(), kind: .path, url: c.url, title: c.url.lastPathComponent + (c.isFolder ? "/" : ""),
+                            titleHits: [], subtitle: c.text, subtitleHits: [], headingIndex: nil,
+                            glyph: c.isFolder ? "/" : (ext.isEmpty ? "T" : String(ext.prefix(2)).uppercased()),
+                            completion: c.text, isFolder: c.isFolder))
+        }
+        return rows
+    }
+
+    /// Tab: the selected path row's completion in the field.
+    func complete() -> Bool {
+        let rows = results
+        guard rows.paths else { return false }
+        let all = rows.all
+        let pick = all.indices.contains(selection) && all[selection].completion != nil ? all[selection] : all.first { $0.completion != nil }
+        guard let text = pick?.completion else { return false }
+        query = text
+        return true
+    }
+
     /// `fileHits` are in the file name, which ends the path shown.
     private func headingRow(_ id: Int, file: IndexedFile, heading: DocHeading, hits: [Int], fileHits: [Int]) -> Row {
         let level = Self.levelNames[min(max(heading.level, 1), 6) - 1]
@@ -172,6 +219,7 @@ struct QuickOpenPanel: View {
                         onPick(all[selection], true)
                         return .handled
                     }
+                    .onKeyPress(.tab) { quickOpen.complete() ? .handled : .ignored }
                     .onKeyPress(.downArrow) { move(1, count: all.count); return .handled }
                     .onKeyPress(.upArrow) { move(-1, count: all.count); return .handled }
                     .onExitCommand(perform: onClose)
@@ -192,7 +240,7 @@ struct QuickOpenPanel: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if !results.files.isEmpty {
-                            groupTitle("文件")
+                            groupTitle(results.paths ? "路径" : "文件")
                             ForEach(results.files) { row($0, selected: $0.id == selection) }
                         }
                         if !results.headings.isEmpty {
@@ -200,7 +248,7 @@ struct QuickOpenPanel: View {
                             ForEach(results.headings) { row($0, selected: $0.id == selection) }
                         }
                         if all.isEmpty {
-                            Text("没有匹配的文件或标题")
+                            Text(results.paths ? "没有这个路径" : "没有匹配的文件或标题")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
@@ -217,7 +265,7 @@ struct QuickOpenPanel: View {
         .frame(width: 640)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onAppear { focused = true }
-        .accessibilityLabel("快速跳转")
+        .accessibilityLabel(quickOpen.purpose == .path ? "打开路径" : "快速跳转")
     }
 
     private var accentText: Color { scheme == .dark ? .white : accent.color }

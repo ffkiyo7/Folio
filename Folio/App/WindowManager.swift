@@ -51,12 +51,13 @@ final class WindowManager {
     }
 
     func showOpenPanel() {
-        let panel = NSOpenPanel()
+        let panel = OpenPanels.make()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.prompt = "打开"
         panel.begin { response in
+            OpenPanels.remember(panel)
             guard response == .OK else { return }
             MainActor.assumeIsolated { self.open(panel.urls) }
         }
@@ -74,6 +75,13 @@ final class WindowManager {
     fileprivate func becameKey(_ controller: ReaderWindowController) {
         keyModel = controller.model
     }
+
+    func endSessions() {
+        for controller in controllers { controller.model.endSessions() }
+    }
+
+    /// Windows with unsaved changes, for quitting.
+    var dirtyModels: [ReaderModel] { controllers.map(\.model).filter(\.isDirty) }
 }
 
 final class ReaderWindowController: NSWindowController, NSWindowDelegate {
@@ -89,6 +97,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.titleVisibility = .hidden
         // No toolbar: the sidebar runs to the top edge and the header row (ReaderHeader) takes the title bar's place.
+        // (An empty one would center the traffic lights too, but it turns the header's glass dark.)
         window.titlebarAppearsTransparent = true
         // The header and search field sit in the title bar's band, where the window server would move the
         // window on any drag, including one selecting text in the field. Only the empty areas that carry
@@ -104,6 +113,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         model.window = window
         model.layoutColumns()
+        window.centerWindowButtons()
     }
 
     @available(*, unavailable)
@@ -119,7 +129,18 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
     func windowDidMiniaturize(_ notification: Notification) { Session.scheduleSave() }
     func windowDidEndLiveResize(_ notification: Notification) { Session.scheduleSave() }
 
+    /// Unsaved changes are asked about first (docs/editing-spec.md §2.1).
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard model.isDirty else { return true }
+        model.confirmClose { [weak self] ok in
+            guard ok, let window = self?.window else { return }
+            window.close()
+        }
+        return false
+    }
+
     func windowWillClose(_ notification: Notification) {
+        model.endSessions()
         WindowManager.shared.closed(self)
     }
 }
@@ -131,6 +152,41 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
 /// one, so the system draws no green + badge on the pointer and ReaderView draws one in the accent color.
 final class ReaderWindow: NSWindow, NSDraggingDestination {
     weak var model: ReaderModel?
+    private var titlebarObservers: [NSObjectProtocol] = []
+
+    isolated deinit {
+        titlebarObservers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    /// The traffic lights in the middle of the header's band, their first one 19 pt in (macOS 27 kit), instead of at
+    /// the top of the 28 pt title bar: the title bar's container is stretched to the header's height and the buttons
+    /// moved down. AppKit lays the title bar out again on its own (resizing, full screen), so this runs again then.
+    func centerWindowButtons() {
+        guard let close = standardWindowButton(.closeButton), let mini = standardWindowButton(.miniaturizeButton),
+              let zoom = standardWindowButton(.zoomButton), let container = close.superview?.superview else { return }
+        if titlebarObservers.isEmpty {
+            for view in [close, container] {
+                view.postsFrameChangedNotifications = true
+                titlebarObservers.append(NotificationCenter.default.addObserver(
+                    forName: NSView.frameDidChangeNotification, object: view, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.centerWindowButtons() }
+                })
+            }
+        }
+        guard !styleMask.contains(.fullScreen) else { return }
+        let height = ReaderHeader.height
+        let band = NSRect(x: 0, y: frame.height - height, width: frame.width, height: height)
+        if container.frame != band { container.frame = band }
+        guard let titlebar = close.superview else { return }
+        let step = mini.frame.minX - close.frame.minX
+        let center = titlebar.convert(NSPoint(x: 26, y: frame.height - height / 2), from: nil)
+        for (index, button) in [close, mini, zoom].enumerated() {
+            let origin = NSPoint(x: (center.x - button.frame.width / 2 + Double(index) * step).rounded(),
+                                 y: (center.y - button.frame.height / 2).rounded())
+            if button.frame.origin != origin { button.setFrameOrigin(origin) }
+        }
+    }
 
     func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         let urls = Self.urls(sender)

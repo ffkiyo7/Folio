@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The right column's cards, top to bottom by default.
 enum InspectorSection: String, CaseIterable, Identifiable {
-    case search, notes, timeline
+    case search, comments, notes, timeline
 
     static let visibleKey = "inspectorVisible"
     static let orderKey = "inspectorOrder"
@@ -13,6 +13,7 @@ enum InspectorSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .search: "搜索"
+        case .comments: "评论"
         case .notes: "批注"
         case .timeline: "时间线"
         }
@@ -129,6 +130,18 @@ struct Inspector: View {
         switch section {
         case .search, .timeline:
             EmptyView()
+        case .comments:
+            let comments = model.focused.comments
+            if !comments.threads.isEmpty {
+                Text("\(comments.threads.count)")
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            if comments.hasUnread {
+                Circle().fill(.tint).frame(width: 6, height: 6)
+                    .accessibilityLabel("有新回复")
+            }
         case .notes:
             let count = model.focused.annotations.count
             if count > 0 {
@@ -145,6 +158,13 @@ struct Inspector: View {
         switch section {
         case .search:
             DocumentSearchView(search: pane.search, enabled: pane.content == .text, onDone: model.focusPage)
+        case .comments:
+            if pane.fileURL == nil {
+                InspectorMessage(title: "没有打开的文件")
+            } else {
+                CommentsView(pane: pane, comments: pane.comments)
+                    .id(pane.id)
+            }
         case .notes:
             if pane.fileURL == nil {
                 InspectorMessage(title: "没有打开的文件")
@@ -225,8 +245,8 @@ private struct InspectorCard<Accessory: View, Content: View, Grip: Gesture>: Vie
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(folded ? 0 : 90))
                     .frame(width: 12)
                 Text(title)

@@ -8,6 +8,7 @@ import { captureAnchor, restoreAnchor, scrollToHeading, trackHeading } from './o
 import { scrollToBottom, setFollowing } from './follow.js';
 import { clearSearch, reveal } from './search.js';
 import { applyAnnotations } from './annotations.js';
+import { applyComments } from './comments.js';
 
 export const render = (p) => {
   // `restore` is the reading position saved with the last session.
@@ -60,6 +61,7 @@ export const render = (p) => {
   trackHeading();
   if (p.reveal) reveal(p.reveal);
   applyAnnotations();
+  applyComments();
 };
 
 // New bytes at the end of a log (tail -f). Only the line they continue and the new ones are formatted.

@@ -30,6 +30,59 @@
   };
   var splitLines = (text) => text.replace(/\r\n?/g, "\n").split("\n");
 
+  // src/kani.js
+  var KANI_START = /^[ \t]*<!--[ \t]*kani(?=[\s:#]|-->|$)/;
+  var FENCE = /^(`{3,}|~{3,})/;
+  var stripKani = (text) => {
+    const lines = text.replace(/\r\n?/g, "\n").split("\n");
+    const out = [];
+    let fence = null;
+    let removed = false;
+    let i = 0;
+    const blank = (s2) => s2.trim() === "";
+    while (i < lines.length) {
+      const line = lines[i];
+      const t = line.trim();
+      if (fence) {
+        if (t.startsWith(fence) && [...t].every((c) => c === fence[0])) fence = null;
+        out.push(line);
+        i++;
+        continue;
+      }
+      const f = FENCE.exec(t);
+      if (f) {
+        fence = f[1];
+        out.push(line);
+        i++;
+        continue;
+      }
+      if (KANI_START.test(line)) {
+        let end = i;
+        while (end < lines.length && !lines[end].includes("-->")) end++;
+        if (end < lines.length) {
+          removed = true;
+          const last = lines[end];
+          const after = last.slice(last.indexOf("-->") + 3).replace(/^[ \t]+/, "");
+          if (after) {
+            out.push(line.match(/^[ \t]*/)[0] + after);
+            i = end + 1;
+            continue;
+          }
+          let next = end + 1;
+          if ((out.length === 0 || blank(out[out.length - 1])) && next < lines.length && blank(lines[next])) next++;
+          i = next;
+          continue;
+        }
+      }
+      out.push(line);
+      i++;
+    }
+    if (!removed) return text;
+    let s = out.join("\n");
+    s = s.replace(/^\n+/, "").replace(/\n+$/, "");
+    return s;
+  };
+
   // src/markdown.js
   var COPY_ICON = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"></rect><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"></path></svg>';
   var md = V.MarkdownIt({ html: true, linkify: true, typographer: false });
@@ -65,6 +118,21 @@
 `;
   };
   md.renderer.rules.code_block = md.renderer.rules.fence;
+  var htmlBlock = md.renderer.rules.html_block;
+  md.renderer.rules.html_block = (tokens, idx, ...rest) => {
+    const t = tokens[idx];
+    if (KANI_START.test(t.content)) {
+      const line = t.map ? t.map[0] : -1;
+      if (!t.content.includes("-->")) {
+        const lines = t.map ? ` data-line="${t.map[0]}" data-line-end="${t.map[1]}"` : "";
+        return `<pre class="kani-broken"${lines}>${esc(t.content.replace(/\n+$/, ""))}</pre>
+`;
+      }
+      return `<span class="kani-anchor" data-kani-line="${line}" hidden></span>
+`;
+    }
+    return htmlBlock(tokens, idx, ...rest);
+  };
   var tableOpen = md.renderer.rules.table_open || ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
   md.renderer.rules.table_open = (...args) => '<div class="table-wrap">' + tableOpen(...args);
   var tableClose = md.renderer.rules.table_close || ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
@@ -697,14 +765,152 @@
     return best && { start: best.start, end: best.end };
   };
 
+  // src/comments.js
+  var list = [];
+  var placed = /* @__PURE__ */ new Map();
+  var supported = () => !!(window.CSS && CSS.highlights && window.Highlight);
+  var marks = null;
+  var layer = document.createElement("div");
+  layer.id = "kani-layer";
+  document.body.appendChild(layer);
+  var BUBBLE = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20l1.1-4.2A7.5 7.5 0 1 1 20 12.5Z"></path></svg>';
+  var targetOf = (anchor) => {
+    const parent = anchor.parentElement;
+    if (parent && parent.tagName === "LI") return parent;
+    let el = anchor.previousElementSibling;
+    while (el && el.classList.contains("kani-anchor")) el = el.previousElementSibling;
+    return el || parent && parent.closest("[data-line]") || null;
+  };
+  var findQuote = (el, quote) => {
+    const q = (quote || "").trim();
+    if (!q) return null;
+    const nodes = [];
+    let text = "";
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => n.parentElement && n.parentElement.closest(".cb-tools, .katex-mathml") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      nodes.push({ node: n, start: text.length });
+      text += n.data;
+    }
+    const pattern = q.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+    const m = new RegExp(pattern).exec(text);
+    if (!m) return null;
+    const at = (pos, isEnd) => {
+      let e2 = nodes[0];
+      for (const x of nodes) {
+        if (x.start < pos || !isEnd && x.start === pos) e2 = x;
+        else break;
+      }
+      return { node: e2.node, offset: Math.min(Math.max(pos - e2.start, 0), e2.node.data.length) };
+    };
+    const s = at(m.index, false);
+    const e = at(m.index + m[0].length, true);
+    const r = document.createRange();
+    r.setStart(s.node, s.offset);
+    r.setEnd(e.node, e.offset);
+    return r;
+  };
+  var setComments = (items) => {
+    list = items || [];
+    applyComments();
+  };
+  var applyComments = () => {
+    if (supported() && !marks) {
+      marks = { open: new Highlight(), pending: new Highlight() };
+      CSS.highlights.set("folio-comment", marks.open);
+      CSS.highlights.set("folio-comment-done", marks.pending);
+    }
+    if (marks) {
+      marks.open.clear();
+      marks.pending.clear();
+    }
+    placed = /* @__PURE__ */ new Map();
+    layer.replaceChildren();
+    if (S.kind !== "markdown" || S.view || !list.length) return;
+    const anchors = new Map(Array.from(root.querySelectorAll(".kani-anchor")).map((a) => [Number(a.dataset.kaniLine), a]));
+    const article2 = root.querySelector(".md");
+    const right = article2 ? article2.getBoundingClientRect().right : window.innerWidth - 60;
+    const taken = [];
+    const missing = [];
+    for (const c of list) {
+      const anchor = anchors.get(c.line);
+      const el = anchor && targetOf(anchor);
+      if (!el) continue;
+      const range = findQuote(el, c.quote);
+      if (c.quote && !range) missing.push(c.id);
+      if (range && marks) (c.pending ? marks.pending : marks.open).add(range);
+      const box = range && range.getClientRects()[0] || el.getBoundingClientRect();
+      let top = box.top + window.scrollY + (box.height > 24 ? 0 : (box.height - 22) / 2);
+      while (taken.some((t) => Math.abs(t - top) < 24)) top += 26;
+      taken.push(top);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "kani-bubble" + (c.unread ? " unread" : "") + (c.pending ? " pending" : "");
+      b.innerHTML = BUBBLE + `<span>${Number(c.count) || 1}</span>`;
+      b.title = c.pending ? "\u5DF2\u5904\u7406\uFF0C\u5F85\u786E\u8BA4" : "\u8BA8\u8BBA";
+      b.setAttribute("aria-label", (c.pending ? "\u5DF2\u5904\u7406\u7684\u8BA8\u8BBA\uFF0C" : "\u8BA8\u8BBA\uFF0C") + `${c.count} \u6761` + (c.unread ? "\uFF0C\u6709\u65B0\u56DE\u590D" : ""));
+      b.style.left = Math.min(right + 14, window.innerWidth - 52) + window.scrollX + "px";
+      b.style.top = top + "px";
+      b.addEventListener("click", () => post({ type: "commentClicked", id: c.id }));
+      layer.appendChild(b);
+      placed.set(c.id, { range, el, top });
+    }
+    post({ type: "commentsPlaced", missing });
+  };
+  window.addEventListener("resize", () => {
+    if (list.length) applyComments();
+  });
+  var scrollToComment = (id) => {
+    const p = placed.get(id);
+    if (!p) return;
+    window.scrollTo({ top: p.top - window.innerHeight * 0.3, behavior: "smooth" });
+    p.el.classList.remove("kani-flash");
+    void p.el.offsetWidth;
+    p.el.classList.add("kani-flash");
+    setTimeout(() => p.el.classList.remove("kani-flash"), 1400);
+  };
+  var commentSelection = () => {
+    const sel = window.getSelection();
+    if (S.kind !== "markdown" || S.view || !sel || sel.isCollapsed || !sel.rangeCount) return false;
+    const r = sel.getRangeAt(0);
+    if (!root.contains(r.commonAncestorContainer) || !sel.toString().trim()) return false;
+    const start = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const block = start && start.closest("[data-line]");
+    const rect = r.getBoundingClientRect();
+    post({
+      type: "comment",
+      line: block ? Number(block.dataset.line) : 0,
+      quote: sel.toString(),
+      x: rect.left,
+      y: rect.top,
+      w: rect.width,
+      h: rect.height
+    });
+    return true;
+  };
+  document.addEventListener("click", (e) => {
+    if (!placed.size || e.target.closest("a, .kani-bubble, #ann-bar")) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    const pos = document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (!pos) return;
+    for (const [id, p] of placed) {
+      if (p.range && p.range.isPointInRange(pos.startContainer, pos.startOffset)) {
+        post({ type: "commentClicked", id });
+        return;
+      }
+    }
+  });
+
   // src/annotations.js
   var COLORS = ["yellow", "green", "blue", "pink"];
   var LABEL = { yellow: "\u9EC4\u8272\u9AD8\u4EAE", green: "\u7EFF\u8272\u9AD8\u4EAE", blue: "\u84DD\u8272\u9AD8\u4EAE", pink: "\u7C89\u8272\u9AD8\u4EAE" };
   var SKIP = ".cb-tools, .katex-mathml, .ln .g, .doc-date, script, style, #flash, #ann-bar, #ann-layer";
-  var list = [];
+  var list2 = [];
   var numbers = false;
-  var placed = /* @__PURE__ */ new Map();
-  var supported = () => !!(window.CSS && CSS.highlights && window.Highlight);
+  var placed2 = /* @__PURE__ */ new Map();
+  var supported2 = () => !!(window.CSS && CSS.highlights && window.Highlight);
   var annotatable = () => S.kind === "markdown" || S.kind === "text" && !S.view;
   var indexText = () => {
     const nodes = [];
@@ -755,25 +961,25 @@
     return el ? el.closest("[data-line]") : null;
   };
   var setAnnotations = (p) => {
-    list = p.items || [];
+    list2 = p.items || [];
     numbers = !!p.numbers;
     applyAnnotations();
   };
   var sets = null;
   var applyAnnotations = () => {
-    if (!supported()) return;
+    if (!supported2()) return;
     if (!sets) {
       sets = Object.fromEntries(COLORS.map((c) => [c, new Highlight()]));
       for (const c of COLORS) CSS.highlights.set("folio-ann-" + c, sets[c]);
     }
     for (const c of COLORS) sets[c].clear();
-    placed = /* @__PURE__ */ new Map();
+    placed2 = /* @__PURE__ */ new Map();
     const found = [];
     const missing = [];
-    if (annotatable() && list.length) {
+    if (annotatable() && list2.length) {
       const index = indexText();
       const blocks = Array.from(root.querySelectorAll("[data-line]"));
-      for (const a of list) {
+      for (const a of list2) {
         const at = index.nodes.length ? locate(index.text, a, hintFor(index, blocks, a.line)) : null;
         if (!at) {
           missing.push(a.id);
@@ -789,15 +995,15 @@
       }
     }
     found.sort((x, y) => x.start - y.start);
-    for (const f of found) placed.set(f.id, f.range);
+    for (const f of found) placed2.set(f.id, f.range);
     drawNumbers(found);
     if (annotatable()) post({ type: "annotations", found: found.map((f) => f.id), missing });
   };
-  var layer = document.createElement("div");
-  layer.id = "ann-layer";
-  document.body.appendChild(layer);
+  var layer2 = document.createElement("div");
+  layer2.id = "ann-layer";
+  document.body.appendChild(layer2);
   var drawNumbers = (found) => {
-    layer.replaceChildren();
+    layer2.replaceChildren();
     if (!numbers) return;
     found.forEach((f, i) => {
       const rects = f.range.getClientRects();
@@ -808,21 +1014,21 @@
       n.textContent = String(i + 1);
       n.style.left = last.right + window.scrollX + 1 + "px";
       n.style.top = last.top + window.scrollY - 7 + "px";
-      layer.appendChild(n);
+      layer2.appendChild(n);
     });
   };
   window.addEventListener("resize", () => {
-    if (numbers && placed.size) applyAnnotations();
+    if (numbers && placed2.size) applyAnnotations();
   });
   var scrollToAnnotation = (id) => {
-    const r = placed.get(id);
+    const r = placed2.get(id);
     if (!r) return;
     const rect = r.getBoundingClientRect();
     window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight * 0.3, behavior: "smooth" });
   };
   var watched = null;
   var checkWatched = () => {
-    const r = watched && placed.get(watched.id);
+    const r = watched && placed2.get(watched.id);
     if (!r) return;
     const rect = r.getBoundingClientRect();
     if (rect.bottom > 0 && rect.top < window.innerHeight) {
@@ -860,7 +1066,7 @@
   bar.id = "ann-bar";
   bar.hidden = true;
   bar.setAttribute("role", "toolbar");
-  bar.innerHTML = COLORS.map((c) => `<button class="sw ${c}" data-color="${c}" aria-label="${LABEL[c]}" title="${LABEL[c]}"></button>`).join("") + '<span class="sep"></span><button class="act" data-act="note">\u6DFB\u52A0\u7B14\u8BB0</button><button class="act" data-act="copy">\u62F7\u8D1D</button>';
+  bar.innerHTML = COLORS.map((c) => `<button class="sw ${c}" data-color="${c}" aria-label="${LABEL[c]}" title="${LABEL[c]}"></button>`).join("") + '<span class="sep"></span><button class="act" data-act="note">\u7B14\u8BB0</button><button class="act chip" data-act="comment"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20l1.1-4.2A7.5 7.5 0 1 1 20 12.5Z"></path></svg>\u8BC4\u8BBA</button><button class="act" data-act="copy">\u62F7\u8D1D</button>';
   document.body.appendChild(bar);
   var hideBar = () => {
     bar.hidden = true;
@@ -871,6 +1077,7 @@
     const r = sel.getRangeAt(0);
     if (!root.contains(r.commonAncestorContainer)) return hideBar();
     const rect = r.getBoundingClientRect();
+    bar.querySelector('[data-act="comment"]').hidden = S.kind !== "markdown" || !!S.view;
     bar.hidden = false;
     const w = bar.offsetWidth;
     const x = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), window.innerWidth - w - 8);
@@ -884,6 +1091,7 @@
     if (!b) return;
     if (b.dataset.color) annotateSelection(b.dataset.color, false);
     else if (b.dataset.act === "note") annotateSelection("yellow", true);
+    else if (b.dataset.act === "comment") commentSelection();
     else if (b.dataset.act === "copy") post({ type: "copySelection" });
     hideBar();
   });
@@ -900,12 +1108,12 @@
     if (e.key === "Escape") hideBar();
   });
   document.addEventListener("click", (e) => {
-    if (!placed.size || bar.contains(e.target) || e.target.closest("a")) return;
+    if (!placed2.size || bar.contains(e.target) || e.target.closest("a")) return;
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
     const pos = document.caretRangeFromPoint(e.clientX, e.clientY);
     if (!pos) return;
-    for (const [id, r] of placed) {
+    for (const [id, r] of placed2) {
       if (r.isPointInRange(pos.startContainer, pos.startOffset)) {
         post({ type: "annotationClicked", id });
         return;
@@ -964,6 +1172,7 @@
     trackHeading();
     if (p.reveal) reveal(p.reveal);
     applyAnnotations();
+    applyComments();
   };
   var append = (text) => {
     if (S.kind !== "log" || !S.view) return;
@@ -994,7 +1203,7 @@
     if (a === b && sel.toString().trim() !== a.textContent.trim()) return sel.toString();
     const from = Number(a.dataset.line);
     const to = Math.max(Number(a.dataset.lineEnd), Number(b.dataset.lineEnd));
-    return splitLines(S.text).slice(from, to).join("\n").replace(/\n+$/, "");
+    return stripKani(splitLines(S.text).slice(from, to).join("\n"));
   };
   var paintSelection = () => {
     if (!(window.CSS && CSS.highlights && window.Highlight)) return;
@@ -1051,6 +1260,7 @@
     root.replaceChildren(div);
     post({ type: "outline", items: [] });
     applyAnnotations();
+    applyComments();
     sync = !!p.sync;
     if (p.restore !== void 0 && p.restore !== null) {
       applying = true;
@@ -1385,6 +1595,12 @@
     //     (id)
     watchAnnotation,
     //        (id or null)     posts "annotationLeft" once the picked passage scrolls out of view
+    setComments,
+    //           ([{id, line, quote, count, unread, pending}])  the file's threads: underlines and bubbles
+    commentSelection,
+    //       () -> bool       the selection as a new comment (posts "comment")
+    scrollToComment,
+    //        (id)
     setKeys,
     //                ({down, up, next, prev, top, bottom})  reading keys, one or two characters each
     setAutoCopy,

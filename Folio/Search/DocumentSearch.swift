@@ -149,11 +149,10 @@ struct DocumentSearchView: View {
     private var field: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13, weight: .medium))
             TextField("输入文字", text: $search.query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: 13, weight: .medium))
                 .focused($focused)
                 .disabled(!enabled)
                 .onSubmit { search.submit() }
@@ -181,7 +180,8 @@ struct DocumentSearchView: View {
         .padding(.trailing, 6)
         .frame(height: 32)
         .background(Capsule().fill(Color(nsColor: .textBackgroundColor).opacity(scheme == .dark ? 0.12 : 1)))
-        .overlay(Capsule().strokeBorder(Color(nsColor: Palette.separator), lineWidth: 0.5))
+        .overlay(Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 1))
+        .focusRing(focused)
         .contentShape(Capsule())
         .onTapGesture { focused = true }
     }

@@ -179,9 +179,16 @@ private struct RecentRow: View {
                 .resizable()
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text(file.url.lastPathComponent)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(file.url.lastPathComponent)
+                        .font(.system(size: 13, weight: .medium))
+                    if let worktree = Worktree.of(file.url) {
+                        Text(worktree.name)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
                 Text(file.url.deletingLastPathComponent().abbreviatedPath)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

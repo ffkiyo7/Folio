@@ -106,7 +106,8 @@ nonisolated struct Shortcut: Hashable, Sendable {
 /// Everything Settings › 快捷键 can change (docs/feature-plan.md §3), grouped as the tab shows them.
 enum ShortcutAction: String, CaseIterable, Identifiable {
     case summonLauncher
-    case open, openInEditor, reveal, copyPath, copyFileName, copyFolderPath, copyMarkdown, copyRichText, reload, toggleSource
+    case open, openPath, save, openInEditor, reveal, copyPath, copyFileName, copyFolderPath, copyMarkdown, copyRichText, reload, toggleSource
+    case bold, italic, link, comment
     case find, findNext, findPrevious, quickOpen, folderSearch
     case toggleSidebar, inspector, timeline, annotations, welcome
     case openInSplit, compare, closePane, focusLeft, focusRight, markDifferences
@@ -115,12 +116,13 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     enum Group: String, CaseIterable, Identifiable {
-        case global, file, find, view, split, reading
+        case global, file, format, find, view, split, reading
         var id: String { rawValue }
         var title: String {
             switch self {
             case .global: "全局"
             case .file: "文件"
+            case .format: "格式"
             case .find: "查找与跳转"
             case .view: "视图"
             case .split: "分屏"
@@ -133,8 +135,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .summonLauncher: .global
-        case .open, .openInEditor, .reveal, .copyPath, .copyFileName, .copyFolderPath, .copyMarkdown, .copyRichText,
+        case .open, .openPath, .save, .openInEditor, .reveal, .copyPath, .copyFileName, .copyFolderPath, .copyMarkdown, .copyRichText,
              .reload, .toggleSource: .file
+        case .bold, .italic, .link, .comment: .format
         case .find, .findNext, .findPrevious, .quickOpen, .folderSearch: .find
         case .toggleSidebar, .inspector, .timeline, .annotations, .welcome: .view
         case .openInSplit, .compare, .closePane, .focusLeft, .focusRight, .markDifferences: .split
@@ -146,6 +149,12 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .summonLauncher: "唤出最近的文件夹"
         case .open: "打开…"
+        case .openPath: "打开路径…"
+        case .save: "存储"
+        case .bold: "粗体"
+        case .italic: "斜体"
+        case .link: "链接"
+        case .comment: "评论…"
         case .openInEditor: "在编辑器中打开"
         case .reveal: FileManagerApp.current.revealTitle
         case .copyPath: "拷贝路径"
@@ -154,7 +163,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .copyMarkdown: "拷贝为 Markdown"
         case .copyRichText: "拷贝全文为富文本"
         case .reload: "重新载入"
-        case .toggleSource: "显示源码"
+        case .toggleSource: "编辑"
         case .find: "查找"
         case .findNext: "查找下一个"
         case .findPrevious: "查找上一个"
@@ -184,6 +193,12 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .summonLauncher: nil // KeyCombo.default, a system-wide hot key
         case .open: Shortcut("o", .command)
+        case .openPath: Shortcut("o", [.command, .shift])
+        case .save: Shortcut("s", .command)
+        case .bold: Shortcut("b", .command)
+        case .italic: Shortcut("i", .command)
+        case .link: Shortcut("k", .command)
+        case .comment: Shortcut("m", [.command, .shift])
         case .openInEditor: Shortcut("e", .command)
         case .reveal: Shortcut("r", [.command, .shift])
         case .copyPath: Shortcut("c", [.command, .option])

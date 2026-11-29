@@ -46,6 +46,12 @@ nonisolated enum GitHistory {
         git(["show", "\(commit.hash):\(commit.path)"], in: repository)
     }
 
+    /// The file as of the last commit, for the editor's change marks; nil outside git or for an untracked file.
+    static func headContent(for url: URL) -> String? {
+        guard let repo = repository(for: url), let relative = relativePath(of: url, in: repo) else { return nil }
+        return git(["show", "HEAD:./" + relative], in: repo)
+    }
+
     static func relativePath(of url: URL, in repository: URL) -> String? {
         // Both resolved, so /var and /private/var (or other links) don't make the file look outside the repository.
         let file = url.resolvingSymlinksInPath().standardizedFileURL.path
