@@ -40,6 +40,7 @@ private struct GeneralSettings: View {
     @AppStorage(Prefs.Key.editorAutosave) private var autosave = false
     @AppStorage(Prefs.Key.editorLineNumbers) private var lineNumbers = true
     @AppStorage(Prefs.Key.editorSpellCheck) private var spellCheck = false
+    @AppStorage(Prefs.Key.editorAlignTables) private var alignTables = true
     @AppStorage(Prefs.Key.commentAuthor) private var commentAuthor = ""
     @State private var editors = ExternalEditor.choices
 
@@ -124,6 +125,7 @@ private struct GeneralSettings: View {
                     Text("检查拼写")
                     Text("不检查代码、路径和中文")
                 }
+                Toggle("离开表格时对齐列", isOn: $alignTables)
                 TextField("评论署名", text: $commentAuthor, prompt: Text(Prefs.commentAuthor))
             }
         }

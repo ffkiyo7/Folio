@@ -472,10 +472,13 @@ extension Pane {
     @discardableResult
     func save() -> Bool {
         guard let session else { return false }
-        if gone || !FileManager.default.fileExists(atPath: session.url.path) {
+        guard FileManager.default.fileExists(atPath: session.url.path) else {
             askRecreate()
             return false
         }
+        // Gone a moment and back (a checkout): read again, and saved like any other time, against the version
+        // that came back, never written over it.
+        if gone { document?.folderChanged() }
         if session.banner == .conflict {
             NSSound.beep()
             return false

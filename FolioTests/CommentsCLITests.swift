@@ -51,6 +51,18 @@ final class CommentsCLITests: XCTestCase {
         XCTAssertEqual(threads[1].messages.map(\.text), ["这里要改", "改好了"])
     }
 
+    func testBlocksWithoutAnIdAreTakenByTheirListedLine() throws {
+        let url = folder.write("f.md", "a\n\n<!-- kani\n@claude: 没有头\n-->\n\nb\n\n<!-- kani: 短 -->\n")
+        XCTAssertEqual(run("list", "f.md").1.out, "f.md:3 #~3 open claude: 没有头\nf.md:9 #~9 open 未知: 短\n")
+        XCTAssertEqual(run("reply", "f.md", "~3", "x").0, 0)
+        let threads = KaniFormat.parse(try String(contentsOf: url, encoding: .utf8)).threads
+        XCTAssertEqual(threads[0].messages.map(\.text), ["没有头", "x"])
+        XCTAssertEqual(threads[1].messages.map(\.text), ["短"])
+        // The same "~3" again: that block has an id now, and the other one is far away.
+        XCTAssertEqual(run("reply", "f.md", "~3", "x").0, 1)
+        XCTAssertEqual(KaniFormat.parse(try String(contentsOf: url, encoding: .utf8)).threads[1].messages.count, 1)
+    }
+
     func testMistakes() {
         _ = folder.write("plan.md", plan)
         XCTAssertEqual(run("reply", "plan.md", "nope", "hi").0, 1)

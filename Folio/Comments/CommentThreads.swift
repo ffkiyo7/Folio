@@ -64,6 +64,8 @@ final class CommentThreads {
 
     /// The text changed (a render, the buffer): the threads are read again and the page is told.
     func refresh(_ text: String) {
+        // The page's text keeps the file's line breaks; the buffer's and what `apply` writes are "\n".
+        let text = TextFormat.normalize(text)
         guard available else {
             if !threads.isEmpty { threads = [] }
             send()
@@ -161,16 +163,33 @@ final class CommentThreads {
     }
 
     /// ✓ (and 确认 for one an agent marked done): out of the file, into the archive.
+    /// What is archived is the block as it was in the text it was taken out of, so a reply written on disk just
+    /// before (and not yet read) is kept with it.
     func resolve(_ id: String) {
         guard let path, let t = threads.first(where: { $0.id == id }) else { return }
-        let kept = KaniFormat.full(t, taken: KaniFormat.ids(lastText ?? ""))
+        var kept: KaniThread?
         removing.insert(id)
-        if apply("标记已处理", { text in KaniFormat.changing(id, in: text) { _ in nil } }) {
+        let ok = apply("标记已处理") { text in
+            kept = nil
+            guard Self.same(t, in: text) else { return nil }
+            return KaniFormat.changing(id, in: text) { found in
+                kept = KaniFormat.full(found, taken: KaniFormat.ids(text))
+                return nil
+            }
+        }
+        if ok, let kept {
             CommentStore.archive(kept, path: path)
             archived = CommentStore.archived(path)
         } else {
             removing.remove(id)
         }
+    }
+
+    /// Whether `text` still has thread `t`. A short block's id is its line, which another block can be at once the
+    /// text changed: it counts only when it still says what it said.
+    nonisolated static func same(_ t: KaniThread, in text: String) -> Bool {
+        guard let found = KaniFormat.parse(text).threads.first(where: { $0.id == t.id }) else { return false }
+        return !t.id.hasPrefix("~") || (found.quote == t.quote && found.messages.starts(with: t.messages))
     }
 
     /// 重新打开 on one an agent marked done: back to open.

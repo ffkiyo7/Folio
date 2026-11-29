@@ -90,6 +90,34 @@ final class KaniFormatTests: XCTestCase {
         XCTAssertNil(KaniFormat.changing("nope", in: sample) { $0 })
     }
 
+    func testCRLFTextHasItsThreads() {
+        let crlf = sample.replacingOccurrences(of: "\n", with: "\r\n")
+        XCTAssertEqual(KaniFormat.parse(crlf).threads.map(\.id), ["a3f9"])
+        XCTAssertEqual(KaniFormat.parse(crlf).threads.first?.lines, 2..<8)
+    }
+
+    func testPlacementInListsAndAfterHashParagraphs() {
+        let block = "<!-- kani #n3w0 open\n> q\n@ruru: hi\n-->"
+        let indented = block.split(separator: "\n").map { "   " + $0 }.joined(separator: "\n")
+        // A code block inside a list item: the comment stays in the item, the list stays one list.
+        let list = "1. Step:\n   ```bash\n   npm i\n   ```\n2. Next"
+        XCTAssertEqual(adding(list, after: 2), "1. Step:\n   ```bash\n   npm i\n   ```\n\(indented)\n2. Next")
+        // "#话题#" starts a paragraph, not a heading: the comment goes after the whole paragraph.
+        XCTAssertEqual(adding("#话题# 这一段\n第二行\n\nnext", after: 0), "#话题# 这一段\n第二行\n\n\(block)\n\nnext")
+        XCTAssertTrue(KaniFormat.isHeading("## 标题"))
+        XCTAssertTrue(KaniFormat.isHeading("#"))
+        XCTAssertFalse(KaniFormat.isHeading("#话题#"))
+        XCTAssertFalse(KaniFormat.isHeading("    # code"))
+    }
+
+    func testAShortBlockIsTheSameOnlyWhileItSaysTheSame() {
+        let text = "a\n\n<!-- kani: 这里要改 -->\n\nb"
+        let t = KaniFormat.parse(text).threads[0]
+        XCTAssertTrue(CommentThreads.same(t, in: text))
+        XCTAssertFalse(CommentThreads.same(t, in: "a\n\n<!-- kani: 另一条 -->\n\nb"), "another block now at that line")
+        XCTAssertFalse(CommentThreads.same(t, in: "a\n\nb"))
+    }
+
     func testReopenFindsTheQuote() {
         let text = "intro\n\n这一季度的活跃用户增长了 38%。\n\nend"
         XCTAssertEqual(KaniFormat.reopenLine(text, quote: "增长了 38%", line: 0), 2)

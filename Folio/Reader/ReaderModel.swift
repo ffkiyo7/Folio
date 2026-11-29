@@ -197,10 +197,11 @@ final class ReaderModel {
 
     /// The folder ⌘P and ⇧⌘F search after opening `url`: the window's while the file is in it, except that a git
     /// worktree inside it (`.claude/worktrees/x`) is searched on its own; else the file's work tree or folder.
+    /// A nested repository or submodule doesn't narrow it.
     static func root(for url: URL, current: URL?) -> URL {
         let repo = GitHistory.repository(for: url)
         if let current, current.contains(url) {
-            if let repo, repo != current, current.contains(repo) { return repo }
+            if let worktree = Worktree.of(url)?.root, worktree != current, current.contains(worktree) { return worktree }
             return current
         }
         return repo ?? url.deletingLastPathComponent()

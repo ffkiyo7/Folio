@@ -111,7 +111,8 @@ nonisolated enum MarkdownEditing {
         guard !inFence(text, before: line.location), let marker = marker(in: lineText),
               caret >= line.location + marker.length || (marker.isQuote && caret == line.location + line.length)
         else { return nil }
-        let content = lineText.dropFirst(marker.indent.count + marker.marker.count + marker.task.count)
+        // As written: a quote's marker has a space added that `>x` doesn't have.
+        let content = (lineText as NSString).substring(from: min(marker.sourceLength, (lineText as NSString).length))
         if content.trimmingCharacters(in: .whitespaces).isEmpty && caret == line.location + line.length {
             // An empty item: the list (or quote) ends here.
             return TextEdit(range: line, replacement: "", selection: NSRange(location: line.location, length: 0))

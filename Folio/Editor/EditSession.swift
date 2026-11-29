@@ -92,7 +92,9 @@ final class EditSession {
             isDirty = dirty
             onDirtyChange?()
         }
-        if isDirty { startDrafts() } else { stopDrafts(remove: true) }
+        // While the draft banner waits for 恢复 or 丢弃, the draft on disk is the only copy of last time's changes:
+        // nothing but those two buttons touches it.
+        if isDirty { startDrafts() } else { stopDrafts(remove: banner != .draft) }
         scheduleMarks()
         onTextChange?()
         if isDirty && Prefs.editorAutosave {
@@ -210,7 +212,7 @@ final class EditSession {
         if case .failed = banner { banner = nil }
         if banner == .conflict { banner = nil }
         editor.agentLines = []
-        stopDrafts(remove: true)
+        stopDrafts(remove: banner != .draft)
         if isDirty {
             isDirty = false
             onDirtyChange?()
@@ -315,13 +317,30 @@ final class EditSession {
         if case .failed = banner { banner = nil }
     }
 
-    /// 恢复 on the draft banner: the buffer takes the draft, unsaved.
+    /// 恢复 on the draft banner: the buffer takes the draft, unsaved. When the file changed on disk since the
+    /// draft's version, the draft is merged with it the way a change on disk is (§3.2): a conflict when both
+    /// changed the same lines, or when the draft's version isn't known.
     func restoreDraft() {
         guard let draft else { return }
         self.draft = nil
         banner = nil
         showingDiff = false
+        let disk = baseText
+        guard draft.baseHash != baseHash else {
+            editor.replaceAll(with: draft.text, actionName: "恢复改动")
+            textChanged()
+            return
+        }
+        if let base = draft.base, case .merged(let merged, let theirs) = Merge3.merge(base: base, ours: draft.text, theirs: disk) {
+            editor.replaceAll(with: merged, actionName: "恢复改动")
+            editor.flash(lines: theirs)
+            textChanged()
+            onNotice?(.merged)
+            return
+        }
         editor.replaceAll(with: draft.text, actionName: "恢复改动")
+        diskText = disk
+        banner = .conflict
         textChanged()
     }
 
@@ -348,9 +367,9 @@ final class EditSession {
 
     private func writeDraft() {
         let text = editor.text
-        guard isDirty, text != draftWritten else { return }
+        guard isDirty, banner != .draft, text != draftWritten else { return }
         draftWritten = text
-        Drafts.shared.save(Drafts.Draft(path: url.path, text: text, baseHash: baseHash, saved: .now))
+        Drafts.shared.save(Drafts.Draft(path: url.path, text: text, baseHash: baseHash, base: baseText, saved: .now))
     }
 
     private func stopDrafts(remove: Bool) {
@@ -362,7 +381,7 @@ final class EditSession {
 
     /// The changes are dropped (不存储): nothing of them is kept.
     func discard() {
-        stopDrafts(remove: true)
+        stopDrafts(remove: banner != .draft)
         autosaveWork?.cancel()
         draft = nil
         if isDirty {

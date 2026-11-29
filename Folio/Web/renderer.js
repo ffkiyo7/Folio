@@ -32,7 +32,56 @@
 
   // src/kani.js
   var KANI_START = /^[ \t]*<!--[ \t]*kani(?=[\s:#]|-->|$)/;
-  var stripKani = (text) => text.replace(/^[ \t]*<!--[ \t]*kani(?=[\s:#]|-->)[\s\S]*?-->[ \t]*(\n|$)/gm, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").replace(/\n+$/, "");
+  var FENCE = /^(`{3,}|~{3,})/;
+  var stripKani = (text) => {
+    const lines = text.replace(/\r\n?/g, "\n").split("\n");
+    const out = [];
+    let fence = null;
+    let removed = false;
+    let i = 0;
+    const blank = (s2) => s2.trim() === "";
+    while (i < lines.length) {
+      const line = lines[i];
+      const t = line.trim();
+      if (fence) {
+        if (t.startsWith(fence) && [...t].every((c) => c === fence[0])) fence = null;
+        out.push(line);
+        i++;
+        continue;
+      }
+      const f = FENCE.exec(t);
+      if (f) {
+        fence = f[1];
+        out.push(line);
+        i++;
+        continue;
+      }
+      if (KANI_START.test(line)) {
+        let end = i;
+        while (end < lines.length && !lines[end].includes("-->")) end++;
+        if (end < lines.length) {
+          removed = true;
+          const last = lines[end];
+          const after = last.slice(last.indexOf("-->") + 3).replace(/^[ \t]+/, "");
+          if (after) {
+            out.push(line.match(/^[ \t]*/)[0] + after);
+            i = end + 1;
+            continue;
+          }
+          let next = end + 1;
+          if ((out.length === 0 || blank(out[out.length - 1])) && next < lines.length && blank(lines[next])) next++;
+          i = next;
+          continue;
+        }
+      }
+      out.push(line);
+      i++;
+    }
+    if (!removed) return text;
+    let s = out.join("\n");
+    s = s.replace(/^\n+/, "").replace(/\n+$/, "");
+    return s;
+  };
 
   // src/markdown.js
   var COPY_ICON = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"></rect><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"></path></svg>';
